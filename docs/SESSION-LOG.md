@@ -63,3 +63,14 @@ Append-only. One short entry per working session; newest at the bottom.
 - Mistakes to learn from: `setup-node`'s `registry-url` wrote a placeholder token that blocked OIDC; a
   trusted publisher that was never saved gives "OIDC token exchange error - package not found".
 - Next: the running-event app's round-5 report on 0.2.0.
+
+## Session 5 — 2026-11-14
+- Goal: answer both applications' adoption reports and release what they need.
+- Done: `maxImageDpi` (0.2.1) after the running-event app's round 5; its round 6 was clean. The rental app moved
+  all its documents; its rounds 1 and 2 gave per-page headers and footers, headings that never end a page,
+  percentage heights in `Absolute`, copyable letter-spaced text, simpler theme types, `leading`, and a preview
+  `fallback` (0.2.2, adapters 0.1.2; 0.2.3). A dated root `CHANGELOG.md`, GitHub Releases for every version, a
+  versioning policy (`docs/09-versioning.md`), and a Release workflow that tags by itself.
+- Decisions: rows 90–97 in 07-open-decisions.md.
+- Mistakes to learn from: advised PNG/WebP for photographs, which made files larger; `vitest --root /` hung.
+- Next: the owner picks the next M6 item (suggested: forms).

@@ -65,7 +65,7 @@ _Status: done 2026-11-10, with one item moved and two manual checks open. All th
 
 ## M4 — Developer experience and first public release
 
-_Status: done 2026-11-11, with the manual checks open. Version 0.1.0 is on npm with `@mbingpdf/react`, `@mbingpdf/vue` and `@mbingpdf/dev`; the running-event app has moved its documents to it (the rental app has not yet); the website with a playground is live at mbingpdf.enterbiner.com. Open: the Acrobat checks by hand, and one document in the rental app._
+_Status: done 2026-11-11, with the manual checks open. Version 0.1.0 is on npm with `@mbingpdf/react`, `@mbingpdf/vue` and `@mbingpdf/dev`; the running-event app has moved its documents to it (the rental app followed on 2026-11-14); the website with a playground is live at mbingpdf.enterbiner.com. Open: the Acrobat checks by hand._
 
 - JSX runtime.
 - `@mbingpdf/react` and `@mbingpdf/vue` preview components.
@@ -90,7 +90,7 @@ _Status: done except the manual check. PDF/A-2b, 2u, 2a and PDF/A-3b, 3u, 3a; ta
 
 ## M6 — Advanced
 
-_Status: in progress. Done: barcodes (Code 128, EAN-13, EAN-8, UPC-A, Code 39, ITF, ITF-14) and the chart kit (bar, line, pie) with text on `Canvas`; WebP decoding of our own (`mbingpdf/webp`, 2026-11-11, released in 0.2.0). The rest waits for demand._
+_Status: in progress. Done: barcodes (Code 128, EAN-13, EAN-8, UPC-A, Code 39, ITF, ITF-14) and the chart kit (bar, line, pie) with text on `Canvas`; WebP decoding of our own (`mbingpdf/webp`, 2026-11-11, released in 0.2.0); fixes and small additions from both applications' adoption rounds (0.2.1 to 0.2.3, 2026-11-14). The rest waits for demand._
 
 Order within this milestone follows user demand.
 
@@ -99,7 +99,9 @@ Order within this milestone follows user demand.
 - Digital signatures (PAdES).
 - [x] Barcodes; a small chart kit on `Canvas`.
 - [x] WebP images decoded without the platform (lossy, lossless, alpha), on every runtime.
-- [ ] Follow-ups by demand: `maxLines`; long-table speed; crop marks in the SVG preview; GS1-128, Data Matrix, PDF417; WOFF2 in browsers (needs a Brotli decision, row 79).
+- [x] Both applications make all their documents with the library (the rental app since 2026-11-14).
+- [x] Images stored at the size they are drawn (`maxImageDpi`); a dated changelog and a versioning policy.
+- [ ] Follow-ups by demand: preview zoom; a JPEG encoder for `maxImageDpi` (row 96); `maxLines`; long-table speed; crop marks in the SVG preview; GS1-128, Data Matrix, PDF417; WOFF2 in browsers (needs a Brotli decision, row 79).
 - Reading existing PDFs: merge, split, stamp, fill forms (after 1.0).
 - A constrained HTML subset importer for rich-text fields.
 
