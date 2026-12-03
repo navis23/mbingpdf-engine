@@ -203,4 +203,4 @@ A document definition is plain data, so it crosses the worker boundary and can b
 - `mbingpdf dev invoice.tsx` — local preview that re-renders on save.
 - Debug overlay: outlines every box with its margin and padding, like browser devtools.
 - `inspect(doc)` — returns the laid-out tree as JSON for tests and bug reports.
-- Starter templates: invoice, report, letter, certificate, label sheet.
+- Starter templates: invoice, report, letter, certificate, label sheet, rental form to fill in.

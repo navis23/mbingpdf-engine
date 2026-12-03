@@ -32,6 +32,12 @@ export {
   type PdfEncryptor,
   type PdfPermissions,
 } from "./encryption.ts";
+export type {
+  FieldAlign,
+  FieldOption,
+  FieldType,
+  PdfFieldOptions,
+} from "./fields.ts";
 export type { PositionedGlyph } from "./glyph-run.ts";
 export { orientationMatrix, orientedSize, type PdfImage } from "./image.ts";
 export {

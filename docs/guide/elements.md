@@ -125,6 +125,20 @@ A cell is any child. An empty value (`false`, `null`, `undefined`, as in `paid &
 | `Barcode({ value })` | `type`: `"code128"` (default; any ASCII text), `"ean13"`, `"ean8"`, `"upca"`, `"code39"`, `"itf"`, `"itf14"`. `moduleWidth` (narrowest bar, default 1), `barHeight` (default 36), `showText` (default true), `textSize`, `quiet` (margin in modules, default 10), `color`. Check digits are added when left out and refused when wrong |
 | `Canvas({ width, height, draw })` | `draw(g, { width, height })` with `g.rect`, `roundedRect`, `circle`, `ellipse`, `line`, `moveTo`, `lineTo`, `curveTo`, `closePath`, then `fill(color)`, `stroke({ color, width, dash, cap, join })` or `fillAndStroke(color, stroke)`. Text: `g.text(text, x, y, { size, color, font, align, baseline, rotate })` draws one line; `g.measureText(text, { size, font })` gives its width |
 
+## Forms
+
+Fields the reader fills in on screen. Each is a box (border `0.75` in grey and, for text, padding `[2, 3]` unless given others) and sets its text in the element's text style.
+
+| Element | Notes |
+| --- | --- |
+| `TextField({ name })` | `value`, `lines` (default 1; more makes the text wrap), `maxLength`, `comb` (one character per box, with `maxLength`), `align` |
+| `Checkbox({ name })` | `checked`, `value` (the field's value when ticked; default `"Yes"`), `size` (default the font size) |
+| `Radio({ name, value })` | `checked`, `size`. The buttons with one `name` are one group, whose value is the chosen button's `value` |
+| `Select({ name, options })` | A drop-down list. `options`: strings, or `{ value, label }`. `value`, `editable` (the reader may type a value of their own) |
+| `SignatureField({ name })` | An empty place to sign in a viewer. Default height four lines |
+
+Shared: `label` (what the field asks for: a tooltip, and what screen readers say; PDF/UA needs it), `readOnly`, `required`. A dotted `name` (`renter.name`) puts the field in a group. Fields with the same name share their value. Two fields with one name but different values, two chosen buttons in a group, or a field inside a rotated box are errors. `inspect()` gives each field box a `field: { name, value }`.
+
 ## Charts
 
 Each chart is a `Canvas` that draws itself, and takes the box properties of any element.
@@ -157,11 +171,11 @@ Options: `deterministic`, `compress`, `onWarning`, `strict`, `debug`, `minImageD
 
 | Standard | For | Needs |
 | --- | --- | --- |
-| `"PDF/X-4"` | Commercial printing | An `outputIntent`; every font embedded |
+| `"PDF/X-4"` | Commercial printing | An `outputIntent`; every font embedded; no form fields |
 | `"PDF/A-2b"`, `"PDF/A-2u"` | Archiving | Every font embedded. Colours are declared as sRGB unless an `outputIntent` says otherwise; CMYK and spot colours need a CMYK one |
 | `"PDF/A-2a"` | Archiving, with structure | The same, and the file is tagged |
 | `"PDF/A-3b"`, `"PDF/A-3u"`, `"PDF/A-3a"` | As PDF/A-2, for files that carry attachments | The same |
-| `"PDF/UA-1"` | Accessibility | A `title` and a `lang` on the `Document`; every font embedded; the file is tagged |
+| `"PDF/UA-1"` | Accessibility | A `title` and a `lang` on the `Document`; every font embedded; a `label` on every form field; the file is tagged |
 
 ### A tagged PDF
 
@@ -176,6 +190,7 @@ With `tagged: true` the file carries the document's structure and reading order,
 | `Table` | A `Table` of rows (`TR`) of header cells (`TH`, for the `header` rows) and data cells (`TD`). A header repeated on later pages counts once |
 | `TableOfContents` | A `TOC` of entries (`TOCI`) |
 | `Image`, `Svg`, `QrCode`, `Canvas` | A `Figure` with its `alt` |
+| `TextField`, `Checkbox`, `Radio`, `Select`, `SignatureField` | A `Form` element holding the field, named by its `label`; its border is an artifact |
 | `Stack`, `Row`, `Box`, `Grid`, `Columns` | Nothing, unless given a `role`; their children are read in the order they are written |
 | Page `header`, `footer`, `background`, `fill`; borders, backgrounds, rules | Artifacts: drawn, but not part of the text |
 

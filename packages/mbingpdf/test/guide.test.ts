@@ -4,6 +4,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, test } from "vitest";
 import {
   BarChart,
@@ -11,6 +12,7 @@ import {
   Box,
   Canvas,
   Cell,
+  Checkbox,
   cmyk,
   Document,
   defineTheme,
@@ -28,8 +30,11 @@ import {
   PageBreak,
   PieChart,
   QrCode,
+  Radio,
   Row,
   render,
+  Select,
+  SignatureField,
   Spacer,
   Span,
   Stack,
@@ -38,6 +43,7 @@ import {
   Table,
   TableOfContents,
   Text,
+  TextField,
 } from "../src/index.ts";
 import { renderSvg } from "../src/svg/index.ts";
 import { env, readFont } from "./harness/env.ts";
@@ -282,6 +288,46 @@ describe("quick start guide", () => {
       "    P: …",
     ]);
     expect(await structureOutline(archived)).toEqual([[]]);
+  });
+
+  test("a form to fill in", async () => {
+    const form = Stack(
+      { gap: 6 },
+      Text("Nama penyewa"),
+      TextField({ name: "renter.name", label: "Nama penyewa" }),
+      TextField({ name: "renter.nik", label: "NIK", maxLength: 16, comb: true, width: 260 }),
+      TextField({ name: "notes", label: "Catatan", lines: 3 }),
+      Row(
+        { gap: 4, align: "center" },
+        Checkbox({ name: "insurance", label: "Asuransi" }),
+        Text("Asuransi"),
+      ),
+      Row(
+        { gap: 4, align: "center" },
+        Radio({ name: "payment", value: "cash", label: "Tunai" }),
+        Text("Tunai"),
+        Radio({ name: "payment", value: "transfer", label: "Transfer", checked: true }),
+        Text("Transfer"),
+      ),
+      Select({ name: "car", label: "Mobil", options: ["Avanza", "Xenia", "Innova"], width: 160 }),
+      SignatureField({ name: "signature", label: "Tanda tangan penyewa", width: 200 }),
+    );
+    const document = Document({ title: "Sewa", lang: "id", font: inter }, Page(form));
+    const pdf = await render(document, { conformance: "PDF/UA-1" });
+    const task = getDocument({ data: pdf, verbosity: 0 });
+    const doc = await task.promise;
+    const names = [...((await doc.getFieldObjects()) ?? new Map()).keys()];
+    await task.destroy();
+    expect(names).toEqual([
+      "renter",
+      "renter.name",
+      "renter.nik",
+      "notes",
+      "insurance",
+      "payment",
+      "car",
+      "signature",
+    ]);
   });
 
   test("a password", async () => {

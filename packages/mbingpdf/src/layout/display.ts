@@ -75,6 +75,7 @@ export type DisplayItem =
       /** …the name of an anchor in this document. */
       readonly target?: string;
     }
+  | FieldItem
   | {
       /** A named place that links within the document point to. */
       readonly type: "anchor";
@@ -107,6 +108,55 @@ export type DisplayItem =
       readonly tag: StructureTag;
       readonly items: readonly DisplayItem[];
     };
+
+/** A form field: what kind it is, and everything about it but its place. */
+export type FieldInfo = {
+  readonly name: string;
+  /** What the field asks for, in words. */
+  readonly label?: string;
+  readonly readOnly?: boolean;
+  readonly required?: boolean;
+} & (
+  | {
+      readonly kind: "text";
+      readonly value: string;
+      readonly multiline: boolean;
+      readonly maxLength?: number;
+      readonly comb?: boolean;
+      readonly font: TextFont;
+      readonly size: number;
+      readonly color: Color;
+      readonly align: "left" | "center" | "right";
+    }
+  | { readonly kind: "checkbox"; readonly checked: boolean; readonly exportValue?: string }
+  | { readonly kind: "radio"; readonly option: string; readonly checked: boolean }
+  | {
+      readonly kind: "select";
+      readonly options: readonly { readonly value: string; readonly label?: string }[];
+      readonly value?: string;
+      readonly editable: boolean;
+      readonly font: TextFont;
+      readonly size: number;
+      readonly color: Color;
+      readonly align: "left" | "center" | "right";
+    }
+  | { readonly kind: "signature" }
+);
+
+/**
+ * A form field the reader fills in. Its frame is drawn on the page like any box; `items` is
+ * what the field itself shows: the value of a text field or list, or the mark of a check box
+ * or radio button (shown only when it is ticked).
+ */
+export interface FieldItem {
+  readonly type: "field";
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly field: FieldInfo;
+  readonly items: readonly DisplayItem[];
+}
 
 /**
  * What a piece of a tagged document is: a paragraph, a table cell, a figure. Or, with the

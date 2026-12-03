@@ -224,6 +224,84 @@ export interface ListProps extends BoxProps {
   splitItems?: boolean;
 }
 
+/** What every form field has. Its value and mark are set in its text style. */
+export interface FieldProps extends BoxProps {
+  /**
+   * The field's name, which is how the filled-in value is read back. Dots make groups:
+   * `renter.name`, `renter.phone`. Fields with the same name share one value.
+   */
+  name: string;
+  /**
+   * What the field asks for, in words. Viewers show it as a tooltip and screen readers read
+   * it out; a PDF/UA document needs it.
+   */
+  label?: string;
+  /** The value can be seen but not changed. */
+  readOnly?: boolean;
+  /** The form cannot be submitted without it. */
+  required?: boolean;
+}
+
+export interface TextFieldProps extends FieldProps {
+  /** The text the field starts with. */
+  value?: string;
+  /**
+   * How many lines the field holds. More than one makes a field whose text wraps and where
+   * Enter starts a new line. Default 1. A `height` overrides the height this gives.
+   */
+  lines?: number;
+  /** The most characters the field takes. */
+  maxLength?: number;
+  /**
+   * Divide the field into `maxLength` equal boxes with one character in each, as paper forms
+   * do for identity and account numbers. The boxes are drawn with the field's border.
+   */
+  comb?: boolean;
+  /** Alignment of the text in the field. Default left. */
+  align?: "left" | "center" | "right";
+}
+
+export interface CheckboxProps extends FieldProps {
+  checked?: boolean;
+  /** The field's value when ticked. Default `"Yes"`. */
+  value?: string;
+  /** Width and height of the box. Default: the font size. */
+  size?: number;
+}
+
+export interface RadioProps extends FieldProps {
+  /**
+   * The value the group takes when this button is chosen. The buttons with the same `name`
+   * are one group, wherever they are in the document.
+   */
+  value: string;
+  checked?: boolean;
+  /** Diameter of the button. Default: the font size. */
+  size?: number;
+}
+
+/** A choice in a `Select`: the value it gives the field, and the text the reader sees. */
+export interface SelectOption {
+  value: string;
+  label?: string;
+}
+
+export interface SelectProps extends FieldProps {
+  options: readonly (string | SelectOption)[];
+  /** The value chosen to start with; none by default. */
+  value?: string;
+  /** The reader may also type a value that is not in the list. */
+  editable?: boolean;
+  /** Alignment of the text in the field. Default left. */
+  align?: "left" | "center" | "right";
+}
+
+/**
+ * A place for a digital signature, which the reader signs in their viewer. Default height:
+ * four lines of the font size.
+ */
+export type SignatureFieldProps = FieldProps;
+
 export interface QrCodeProps extends BoxProps {
   /** The text to encode, usually a web address. */
   value: string;
@@ -515,6 +593,11 @@ interface PropsByType {
   List: ListProps;
   QrCode: QrCodeProps;
   Svg: SvgProps;
+  TextField: TextFieldProps;
+  Checkbox: CheckboxProps;
+  Radio: RadioProps;
+  Select: SelectProps;
+  SignatureField: SignatureFieldProps;
   Heading: HeadingProps;
   TableOfContents: TableOfContentsProps;
   Columns: ColumnsProps;

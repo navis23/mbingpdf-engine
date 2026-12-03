@@ -5,6 +5,7 @@ import { certificate } from "./certificate.ts";
 import { invoice } from "./invoice.ts";
 import { labelSheet } from "./label-sheet.ts";
 import { letter } from "./letter.ts";
+import { rentalForm } from "./rental-form.ts";
 import { report } from "./report.ts";
 
 const out = new URL("./out/", import.meta.url);
@@ -16,6 +17,7 @@ const documents = {
   certificate: certificate(),
   "certificate-print": certificate(undefined, { bleed: true }),
   "label-sheet": labelSheet(undefined, { outlines: true }),
+  "rental-form": rentalForm(),
 };
 for (const [name, document] of Object.entries(documents)) {
   const started = performance.now();

@@ -16,7 +16,8 @@ import {
   type TextLine,
 } from "../text/index.ts";
 import type { CanvasContext } from "./canvas.ts";
-import type { DisplayItem, StructureTag } from "./display.ts";
+import type { DisplayItem, FieldInfo, StructureTag } from "./display.ts";
+import { isField, layoutField, measureField } from "./field.ts";
 import {
   borderWidths,
   inherit,
@@ -101,6 +102,16 @@ export interface Box {
     scale: number;
     /** Cut the artwork off at this rectangle of the box (for artwork that covers it). */
     clip?: { x: number; y: number; width: number; height: number };
+  };
+  /** A form field: what it is, and what it shows, relative to the box. */
+  field?: {
+    info: FieldInfo;
+    /** What the field shows besides text: the mark of a check box or radio button. */
+    items: DisplayItem[];
+    /** The field's text, as boxes holding lines. */
+    text: Box[];
+    /** Drawn on the page with the field's border: the dividers of a comb field. */
+    frame: DisplayItem[];
   };
   /** The kind of element the box belongs to, for `inspect()` and the debug overlay. */
   kind?: string;
@@ -218,7 +229,7 @@ interface Decoration {
   inset: Sides;
 }
 
-function decorationOf(node: LayoutNode, context: TextContext): Decoration {
+export function decorationOf(node: LayoutNode, context: TextContext): Decoration {
   const props = boxProps(node);
   const padding = toSides(props.padding);
   const border = toBorder(props.border, context.color);
@@ -236,7 +247,7 @@ function decorationOf(node: LayoutNode, context: TextContext): Decoration {
 }
 
 /** Copies the visual properties of an element onto its box. */
-function decorate(
+export function decorate(
   box: Box,
   node: LayoutNode,
   decoration: Decoration,
@@ -303,7 +314,7 @@ function textContext(node: LayoutNode<"Text">, context: TextContext): TextContex
   return node.props.align ? { ...own, textAlign: node.props.align } : own;
 }
 
-function paragraphOf(
+export function paragraphOf(
   node: LayoutNode<"Text">,
   context: TextContext,
   width: number | undefined,
@@ -486,6 +497,17 @@ export function measure(node: LayoutNode, context: TextContext): { min: number; 
     case "QrCode":
       max = min = (node as LayoutNode<"QrCode">).props.size ?? 72;
       break;
+    case "Checkbox":
+    case "Radio": {
+      // The size is the whole box, border included.
+      const size = (node.props as { size?: number }).size ?? inherit(context, props).size;
+      return { min: size, max: size };
+    }
+    case "TextField":
+    case "Select":
+    case "SignatureField":
+      min = max = measureField(node, context);
+      break;
     case "Svg": {
       const drawing = parseSvg((node as LayoutNode<"Svg">).props.src);
       const height = typeof props.height === "number" ? props.height : undefined;
@@ -521,7 +543,7 @@ export function measure(node: LayoutNode, context: TextContext): { min: number; 
 }
 
 /** The width of an element's border box in an area. */
-function widthIn(node: LayoutNode, context: TextContext, area: Area): number {
+export function widthIn(node: LayoutNode, context: TextContext, area: Area): number {
   const props = boxProps(node);
   let width = toPoints(props.width, area.width);
   if (width === undefined)
@@ -1657,6 +1679,8 @@ function tagOf(node: LayoutNode, continued: boolean, sink: LayoutSink): Structur
   const props = node.props as BoxProps;
   // An empty description is the usual way to say "this is decoration".
   if (props.decorative || props.alt === "") return { role: "Artifact" };
+  // A field is a Form element, whatever else is said: that is how readers find it.
+  if (isField(node.type)) return { role: "Form", key: node };
   let role = props.role;
   let alt = props.alt;
   if (role === undefined) {
@@ -1755,6 +1779,12 @@ function layoutNode(
       );
     case "QrCode":
       return layoutQrCode(node as LayoutNode<"QrCode">, context, area);
+    case "TextField":
+    case "Checkbox":
+    case "Radio":
+    case "Select":
+    case "SignatureField":
+      return layoutField(node, context, area);
     case "Svg":
       return layoutSvg(node as LayoutNode<"Svg">, context, area);
     case "Heading":

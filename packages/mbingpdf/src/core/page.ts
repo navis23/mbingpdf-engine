@@ -6,6 +6,7 @@ import {
   type FontBinding,
   type FormResource,
 } from "./content.ts";
+import type { PdfFieldOptions } from "./fields.ts";
 import type { PdfImage } from "./image.ts";
 import { PdfDict, PdfName, type PdfObject, type PdfRef, PdfStream, PdfString } from "./objects.ts";
 import type { ArtifactOptions, PdfStructElement } from "./structure.ts";
@@ -38,6 +39,8 @@ export interface PageHost {
    * the document's standard asks for one; otherwise undefined.
    */
   defaultColorSpace(space: "rgb" | "cmyk"): { name: string; ref: PdfRef } | undefined;
+  /** Registers a widget of a form field on a page; returns the widget's object. */
+  field(options: PdfFieldOptions, page: PdfRef, structParent: number | undefined): PdfRef;
   /** Present when the document is tagged: the table from marked content back to its elements. */
   readonly structure?: {
     /** Reserves a place in the table. */
@@ -301,6 +304,24 @@ export class PdfPage {
         StructParent: key,
       }),
     );
+    if (element && key !== undefined) {
+      element.addObject(this.ref, ref);
+      structure?.setParent(key, element.ref);
+    }
+    this.#annotations.push(ref);
+  }
+
+  /**
+   * Adds a form field, or another place for a field that is already on some page (fields with
+   * the same name share their value). The rectangle is in the page's own coordinates; the
+   * appearances are drawn by the caller with `PdfDocument.createForm`, at the field's size.
+   */
+  addField(options: PdfFieldOptions): void {
+    if (this.#ended) throw new Error("This page is already written");
+    const structure = this.#host.structure;
+    const element = structure ? options.element : undefined;
+    const key = element ? structure?.nextKey() : undefined;
+    const ref = this.#host.field(options, this.ref, key);
     if (element && key !== undefined) {
       element.addObject(this.ref, ref);
       structure?.setParent(key, element.ref);

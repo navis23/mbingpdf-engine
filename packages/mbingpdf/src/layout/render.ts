@@ -8,7 +8,7 @@ import {
   type PdfImage,
 } from "../core/index.ts";
 import { shrinkImage } from "../image/index.ts";
-import type { DisplayItem, DisplayPage } from "./display.ts";
+import type { DisplayItem, DisplayPage, FieldInfo } from "./display.ts";
 import {
   type Box,
   LayoutError,
@@ -531,7 +531,26 @@ export interface InspectedBox {
   /** For text: its lines. */
   readonly text?: readonly string[];
   readonly id?: string;
+  /**
+   * For a form field: its name and the value it starts with. A check box or radio button's
+   * value is whether it is ticked.
+   */
+  readonly field?: { readonly name: string; readonly value?: string | boolean };
   readonly children?: readonly InspectedBox[];
+}
+
+function fieldSummary(info: FieldInfo): { name: string; value?: string | boolean } {
+  switch (info.kind) {
+    case "text":
+      return { name: info.name, value: info.value };
+    case "select":
+      return { name: info.name, ...(info.value !== undefined ? { value: info.value } : {}) };
+    case "checkbox":
+    case "radio":
+      return { name: info.name, value: info.checked };
+    case "signature":
+      return { name: info.name };
+  }
 }
 
 function describeBox(box: Box, originX: number, originY: number): InspectedBox {
@@ -546,6 +565,7 @@ function describeBox(box: Box, originX: number, originY: number): InspectedBox {
     height: round(box.height),
     ...(box.text ? { text: box.text.lines.map((line) => line.text) } : {}),
     ...(box.id !== undefined ? { id: box.id } : {}),
+    ...(box.field ? { field: fieldSummary(box.field.info) } : {}),
     ...(box.children.length > 0
       ? { children: box.children.map((child) => describeBox(child, x, y)) }
       : {}),

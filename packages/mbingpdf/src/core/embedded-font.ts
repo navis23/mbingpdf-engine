@@ -93,6 +93,18 @@ export class EmbeddedFont {
     return id;
   }
 
+  /**
+   * Keeps the glyphs of these characters in the subset even when nothing shows them, as a
+   * form field needs for the characters a reader may type. Characters the font lacks are
+   * skipped.
+   */
+  include(text: string): void {
+    for (const character of text) {
+      const glyph = this.font.glyphForCodePoint(character.codePointAt(0) as number);
+      if (glyph !== 0) this.use(glyph, character);
+    }
+  }
+
   /** One glyph per character at its plain advance, for fonts without a shaper. */
   #unshaped(text: string): PositionedGlyph[] {
     const glyphs: PositionedGlyph[] = [];

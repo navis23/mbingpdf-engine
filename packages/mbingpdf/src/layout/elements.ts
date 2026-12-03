@@ -7,6 +7,7 @@ import type {
   AbsoluteProps,
   CanvasProps,
   CellProps,
+  CheckboxProps,
   Child,
   ColumnsProps,
   DocumentProps,
@@ -18,7 +19,10 @@ import type {
   NodeType,
   PageProps,
   QrCodeProps,
+  RadioProps,
   RowProps,
+  SelectProps,
+  SignatureFieldProps,
   SpacerProps,
   SpanProps,
   StackProps,
@@ -27,6 +31,7 @@ import type {
   TableProps,
   TableRowProps,
   TextElementProps,
+  TextFieldProps,
 } from "./types.ts";
 
 function isProps(value: unknown): boolean {
@@ -205,4 +210,47 @@ export function QrCode(props: Loose<QrCodeProps>): LayoutNode<"QrCode"> {
  */
 export function Svg(props: Loose<SvgProps>): LayoutNode<"Svg"> {
   return element("Svg", [props]);
+}
+
+/** The look a field has unless told otherwise: a thin grey box, with room around its text. */
+function field<T extends "TextField" | "Checkbox" | "Radio" | "Select" | "SignatureField">(
+  type: T,
+  props: object,
+  defaults: Record<string, unknown>,
+): LayoutNode<T> {
+  const node = element(type, [props]);
+  return { ...node, props: { ...defaults, ...node.props } };
+}
+
+const FIELD_BORDER = { width: 0.75, color: "#999999" } as const;
+
+/**
+ * A box the reader types into, in their PDF viewer. The text given as `value` is filled in
+ * already; the reader can change it, and the filled-in form can be saved and read back.
+ */
+export function TextField(props: Loose<TextFieldProps>): LayoutNode<"TextField"> {
+  return field("TextField", props, { border: FIELD_BORDER, padding: [2, 3] });
+}
+
+/** A box the reader ticks. */
+export function Checkbox(props: Loose<CheckboxProps>): LayoutNode<"Checkbox"> {
+  return field("Checkbox", props, { border: FIELD_BORDER });
+}
+
+/**
+ * One button of a group from which the reader chooses one: the buttons with the same `name`
+ * are the group.
+ */
+export function Radio(props: Loose<RadioProps>): LayoutNode<"Radio"> {
+  return field("Radio", props, { border: FIELD_BORDER });
+}
+
+/** A drop-down list the reader chooses from. */
+export function Select(props: Loose<SelectProps>): LayoutNode<"Select"> {
+  return field("Select", props, { border: FIELD_BORDER, padding: [2, 3] });
+}
+
+/** An empty place for a digital signature, which the reader signs in their viewer. */
+export function SignatureField(props: Loose<SignatureFieldProps>): LayoutNode<"SignatureField"> {
+  return field("SignatureField", props, { border: FIELD_BORDER });
 }

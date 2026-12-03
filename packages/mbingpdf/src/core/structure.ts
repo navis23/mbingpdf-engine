@@ -43,6 +43,7 @@ export type StructureRole =
   | "Reference"
   | "Code"
   | "Link"
+  | "Form"
   | "Figure"
   | "Formula";
 

@@ -11,16 +11,31 @@ import {
   PdfString,
   type PdfStructElement,
 } from "../core/index.ts";
-import type { DisplayItem, DisplayPage, PathCommand, SharedItem, StructureTag } from "./display.ts";
+import type {
+  DisplayItem,
+  DisplayPage,
+  FieldItem,
+  PathCommand,
+  SharedItem,
+  StructureTag,
+} from "./display.ts";
 
 /** What links, anchors and headings turn into; they belong to a page, not to its drawing. */
 interface Hooks {
   link(item: Extract<DisplayItem, { type: "link" }>, options: LinkOptions): void;
   anchor(item: Extract<DisplayItem, { type: "anchor" }>): void;
   heading(item: Extract<DisplayItem, { type: "heading" }>): void;
+  field(item: FieldItem, element: PdfStructElement | undefined): void;
 }
 
-const NO_HOOKS: Hooks = { link: () => {}, anchor: () => {}, heading: () => {} };
+const NO_HOOKS: Hooks = {
+  link: () => {},
+  anchor: () => {},
+  heading: () => {},
+  field: () => {
+    throw new Error("A form field cannot be part of artwork that is repeated");
+  },
+};
 
 /** The artwork already stored in each document, by its array of items. */
 const stored: WeakMap<PdfDocument, WeakMap<readonly DisplayItem[], PdfForm>> = new WeakMap();
@@ -219,6 +234,19 @@ function drawItems(
         hooks.link(item, { element, description: item.url ?? `Go to ${item.target}` });
         break;
       }
+      case "field": {
+        if (!tagging) {
+          hooks.field(item, undefined);
+          break;
+        }
+        // Like a link: a field belongs to its Form element; one outside any gets its own.
+        const element =
+          tagging.element.role === "Form" && !tagging.artifact
+            ? tagging.element
+            : (document.structure as PdfStructElement).add("Form");
+        hooks.field(item, element);
+        break;
+      }
       case "anchor":
         hooks.anchor(item);
         break;
@@ -231,7 +259,21 @@ function drawItems(
         content.save();
         if (item.rotate) content.rotate(item.rotate.degrees, item.rotate.cx, item.rotate.cy);
         if (item.opacity !== undefined) content.opacity(item.opacity);
-        drawItems(document, content, item.items, hooks, tagging);
+        drawItems(
+          document,
+          content,
+          item.items,
+          // A field's clickable area is an upright rectangle of the page.
+          item.rotate
+            ? {
+                ...hooks,
+                field: (field) => {
+                  throw new Error(`Form field "${field.field.name}" cannot be rotated`);
+                },
+              }
+            : hooks,
+          tagging,
+        );
         tagging?.marker.close();
         content.restore();
         break;
@@ -261,6 +303,121 @@ function drawItems(
           .restore();
         break;
     }
+  }
+}
+
+/**
+ * A drawing of a field at its size, from display items in page coordinates. Text a viewer
+ * replaces when the value changes is marked as the field's variable text.
+ */
+function appearance(
+  document: PdfDocument,
+  item: FieldItem,
+  items: readonly DisplayItem[],
+  variable: boolean,
+): PdfForm {
+  const form = document.createForm([0, 0, item.width, item.height]);
+  const content = form.content;
+  if (variable) content.beginMarkedContent("Tx");
+  if (items.length > 0) {
+    // Display items measure down from the page's top; the form measures up from its corner.
+    content.save().transform(1, 0, 0, -1, -item.x, item.y + item.height);
+    drawItems(document, content, items, NO_HOOKS, undefined);
+    content.restore();
+  }
+  if (variable) content.endMarkedContent();
+  form.end();
+  return form;
+}
+
+/** Makes a display list's field an interactive field of the page. */
+function addField(
+  document: PdfDocument,
+  page: PdfPage,
+  item: FieldItem,
+  x: number,
+  y: number,
+  element: PdfStructElement | undefined,
+): void {
+  const info = item.field;
+  if (!(item.width > 0 && item.height > 0)) {
+    throw new Error(
+      `Form field "${info.name}" has no room: it is ${item.width} × ${item.height} points`,
+    );
+  }
+  const common = {
+    name: info.name,
+    x,
+    y,
+    width: item.width,
+    height: item.height,
+    ...(info.label !== undefined ? { tooltip: info.label } : {}),
+    ...(info.readOnly ? { readOnly: true } : {}),
+    ...(info.required ? { required: true } : {}),
+    ...(element ? { element } : {}),
+  };
+  switch (info.kind) {
+    case "text":
+      page.addField({
+        ...common,
+        type: "text",
+        value: info.value,
+        multiline: info.multiline,
+        ...(info.maxLength !== undefined ? { maxLength: info.maxLength } : {}),
+        ...(info.comb ? { comb: true } : {}),
+        font: info.font as AnyFont,
+        size: info.size,
+        color: info.color,
+        align: info.align,
+        appearance: appearance(document, item, item.items, true),
+      });
+      break;
+    case "select":
+      page.addField({
+        ...common,
+        type: "choice",
+        options: info.options,
+        ...(info.value !== undefined ? { value: info.value } : {}),
+        editable: info.editable,
+        font: info.font as AnyFont,
+        size: info.size,
+        color: info.color,
+        align: info.align,
+        appearance: appearance(document, item, item.items, true),
+      });
+      break;
+    case "checkbox":
+    case "radio": {
+      const on = appearance(document, item, item.items, false);
+      const off = appearance(document, item, [], false);
+      if (info.kind === "checkbox") {
+        page.addField({
+          ...common,
+          type: "checkbox",
+          checked: info.checked,
+          ...(info.exportValue !== undefined ? { exportValue: info.exportValue } : {}),
+          on,
+          off,
+        });
+      } else {
+        page.addField({
+          ...common,
+          type: "radio",
+          option: info.option,
+          selected: info.checked,
+          on,
+          off,
+        });
+      }
+      break;
+    }
+    case "signature":
+      page.addField({
+        ...common,
+        type: "signature",
+        appearance: appearance(document, item, [], false),
+      });
+      break;
   }
 }
 
@@ -324,6 +481,8 @@ export function writeDisplayPage(
         );
       }
     },
+    field: (item, element) =>
+      addField(document, pdfPage, item, sheetX(item.x), sheetY(item.y + item.height), element),
     anchor: (item) => document.addDestination(item.id, pdfPage, sheetX(item.x), sheetY(item.y)),
     heading: (item) => {
       if (options.bookmarks !== false)

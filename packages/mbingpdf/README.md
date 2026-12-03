@@ -23,6 +23,7 @@ What works today:
 
 - **Documents** (`mbingpdf`) — rows and stacks with flexbox-style sizing, tables with repeated headers, lists, multi-column sections, grids, text with mixed styles and links, images, SVG artwork and QR codes as vectors, absolute positioning and free drawing. Content flows over pages with forced breaks, keep-together, keep-with-next and widow/orphan control; headers and footers know the page number and total; headings become bookmarks and a table of contents.
 - **Barcodes and charts** — Code 128, EAN-13, EAN-8, UPC-A, Code 39 and ITF as vectors; bar, line and pie charts; text on a `Canvas`.
+- **Forms** — text fields (with comb boxes for ID numbers), check boxes, radio groups, drop-down lists and signature places the reader fills in on screen; they meet PDF/A and PDF/UA.
 - **Standards** — PDF/A-2 and PDF/A-3 for archiving, and tagged PDF with PDF/UA-1 for accessibility, checked with veraPDF.
 - **Protection** — password encryption with AES-256 and permissions; files attached inside the PDF, including Factur-X e-invoices.
 - **Themes** — fonts with weights, colours and text styles defined once with `defineTheme` and used by name.
@@ -49,7 +50,7 @@ Node 22 or later, current browsers, Bun, Deno and edge runtimes. There are no ru
 
 - [Quick start](https://github.com/navis23/mbingpdf-engine/blob/main/docs/guide/quick-start.md)
 - [Element reference](https://github.com/navis23/mbingpdf-engine/blob/main/docs/guide/elements.md)
-- [Starter templates](https://github.com/navis23/mbingpdf-engine/tree/main/examples): invoice, report, letter, certificate, label sheet
+- [Starter templates](https://github.com/navis23/mbingpdf-engine/tree/main/examples): invoice, report, letter, certificate, label sheet, rental form to fill in
 
 ## Entry points
 

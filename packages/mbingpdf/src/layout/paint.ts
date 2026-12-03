@@ -50,6 +50,8 @@ export function shiftItems(items: readonly DisplayItem[], dx: number, dy: number
         };
       case "tagged":
         return { ...item, items: shiftItems(item.items, dx, dy) };
+      case "field":
+        return { ...item, x: item.x + dx, y: item.y + dy, items: shiftItems(item.items, dx, dy) };
       case "group":
         return {
           ...item,
@@ -128,8 +130,14 @@ export function paintBox(box: Box, originX: number, originY: number, items: Disp
       y,
     });
   }
+  // A field's frame is page furniture; the field itself is what its element stands for.
+  let frame = target;
+  if (box.field && tagged) {
+    frame = [];
+    target.push({ type: "tagged", tag: { role: "Artifact" }, items: frame });
+  }
   if (box.background && width > 0 && height > 0) {
-    target.push({
+    frame.push({
       type: "path",
       commands: box.radius
         ? roundedRectPath(x, y, width, height, box.radius)
@@ -144,7 +152,7 @@ export function paintBox(box: Box, originX: number, originY: number, items: Disp
     if (top && sameSide(top, right) && sameSide(top, bottom) && sameSide(top, left)) {
       // A uniform border is one stroked outline, which also follows rounded corners.
       const inset = top.width / 2;
-      target.push({
+      frame.push({
         type: "path",
         commands: roundedRectPath(
           x + inset,
@@ -166,10 +174,10 @@ export function paintBox(box: Box, originX: number, originY: number, items: Disp
         across: boolean,
       ): void => {
         if (!line.dash) {
-          target.push({ type: "path", commands: rectPath(sx, sy, sw, sh), fill: line.color });
+          frame.push({ type: "path", commands: rectPath(sx, sy, sw, sh), fill: line.color });
           return;
         }
-        target.push({
+        frame.push({
           type: "path",
           commands: across
             ? [
@@ -188,6 +196,14 @@ export function paintBox(box: Box, originX: number, originY: number, items: Disp
       if (left) side(left, x, y, left.width, height, false);
       if (right) side(right, x + width - right.width, y, right.width, height, false);
     }
+  }
+
+  if (box.field) {
+    const field = box.field;
+    frame.push(...shiftItems(field.frame, x, y));
+    const shown = shiftItems(field.items, x, y);
+    for (const piece of field.text) paintBox(piece, x, y, shown);
+    target.push({ type: "field", x, y, width, height, field: field.info, items: shown });
   }
 
   if (box.text) {

@@ -7,6 +7,7 @@ import { certificate } from "../../../examples/certificate.ts";
 import { invoice, sampleInvoice } from "../../../examples/invoice.ts";
 import { labelSheet, sampleLabels } from "../../../examples/label-sheet.ts";
 import { letter } from "../../../examples/letter.ts";
+import { rentalForm } from "../../../examples/rental-form.ts";
 import { report } from "../../../examples/report.ts";
 import { type LayoutNode, render } from "../src/index.ts";
 import { extractText } from "./harness/render.ts";
@@ -93,5 +94,17 @@ describe("starter templates", () => {
     const pages = await build(labelSheet());
     expect(pages).toHaveLength(Math.ceil(sampleLabels.length / 24));
     expect(pages[0]?.filter((text) => text.startsWith("Peserta"))).toHaveLength(24);
+  });
+  test("rental form: fields to fill in, one prefilled and locked", async () => {
+    const pdf = await render(rentalForm(), { deterministic: true, strict: true });
+    const pages = await build(rentalForm());
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.join(" ")).toContain("Formulir Sewa Kendaraan");
+    const text = new TextDecoder("latin1").decode(
+      await render(rentalForm(), { deterministic: true, compress: false }),
+    );
+    expect(text).toContain("/T(reference)/TU(Nomor pemesanan)/V(SW-2026-0142)");
+    expect(text.match(/\/Subtype\/Widget/g)?.length).toBe(23);
+    expect(pdf.length).toBeLessThan(16_000);
   });
 });

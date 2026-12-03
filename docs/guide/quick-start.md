@@ -299,6 +299,32 @@ The file is encrypted with AES-256, which every current viewer reads. `ownerPass
 
 The password is what protects the content. Permissions are a request that viewers honour, not a lock: someone who can open the file can, with other software, do what they like with it. Archival and print files (PDF/A, PDF/X) cannot be encrypted.
 
+## A form to fill in
+
+Fields make a PDF the reader fills in on screen, in Acrobat, a browser or a phone, and saves. Each field has a `name`, which is how the filled-in value is read back; a `label` says what it asks for, as a tooltip and to screen readers.
+
+```ts
+import { Checkbox, Radio, Select, SignatureField, TextField } from "mbingpdf";
+
+Stack({ gap: 6 },
+  Text("Nama penyewa"),
+  TextField({ name: "renter.name", label: "Nama penyewa" }),
+  TextField({ name: "renter.nik", label: "NIK", maxLength: 16, comb: true, width: 260 }),
+  TextField({ name: "notes", label: "Catatan", lines: 3 }),
+  Row({ gap: 4, align: "center" }, Checkbox({ name: "insurance", label: "Asuransi" }), Text("Asuransi")),
+  Row({ gap: 4, align: "center" },
+    Radio({ name: "payment", value: "cash", label: "Tunai" }), Text("Tunai"),
+    Radio({ name: "payment", value: "transfer", label: "Transfer", checked: true }), Text("Transfer"),
+  ),
+  Select({ name: "car", label: "Mobil", options: ["Avanza", "Xenia", "Innova"], width: 160 }),
+  SignatureField({ name: "signature", label: "Tanda tangan penyewa", width: 200 }),
+);
+```
+
+A field is a box like any other: it fills the width unless given one, and takes the border, padding and text style it is given. `value` (or `checked`) fills it in already. Fields with the same name share one value, so a reference number in the page header is one field on every page. Radio buttons with the same name are one group.
+
+The reader types in the field's font. When that font is embedded, the file keeps its Latin characters (English, Indonesian and the rest of Western Europe) for typing, whatever the document itself uses. Forms meet PDF/A and PDF/UA (where every field needs a `label`); a file for print (PDF/X) cannot have them.
+
 ## JSX
 
 The same documents can be written as JSX; no React is involved. Set `"jsx": "react-jsx"` and `"jsxImportSource": "mbingpdf"` in `tsconfig.json`.
@@ -331,4 +357,4 @@ Warnings tell you about characters no font could show and images that would prin
 
 - [Element reference](./elements.md) — every element and its properties.
 - [Moving a printed page to mbingpdf](./adopting.md) — for an app that prints HTML today.
-- [`examples/`](../../examples) — starter templates: invoice, report, letter, certificate, label sheet.
+- [`examples/`](../../examples) — starter templates: invoice, report, letter, certificate, label sheet, rental form to fill in.

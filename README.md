@@ -27,6 +27,7 @@ What works today:
 
 - **Documents** (`mbingpdf`) — rows and stacks with flexbox-style sizing, tables with repeated headers, lists, multi-column sections, grids, text with mixed styles and links, images, SVG artwork and QR codes as vectors, absolute positioning and free drawing. Content flows over pages with forced breaks, keep-together, keep-with-next and widow/orphan control; headers and footers know the page number and total; headings become bookmarks and a table of contents.
 - **Barcodes and charts** — Code 128, EAN-13, EAN-8, UPC-A, Code 39 and ITF as vectors (`mbingpdf/barcode` for the patterns alone); bar, line and pie charts; text on a `Canvas`.
+- **Forms** — text fields (with comb boxes for ID numbers), check boxes, radio groups, drop-down lists and signature places the reader fills in on screen; they meet PDF/A and PDF/UA.
 - **Images** — JPEG embedded as it is, PNG with its transparency, and WebP (lossy, lossless and transparent) decoded by the library itself, with the same pixels as libwebp on every runtime (`mbingpdf/webp`).
 - **Themes** — fonts with weights, colours and text styles defined once with `defineTheme` and used by name.
 - **Print** — CMYK and spot colours, bleed, crop and registration marks, ICC output intent, PDF/X-4.
@@ -47,7 +48,7 @@ What works today:
 - [Quick start](./docs/guide/quick-start.md) — from a first document to themes, tables and print.
 - [Element reference](./docs/guide/elements.md) — every element and its properties.
 - [Moving a printed page to mbingpdf](./docs/guide/adopting.md) — for an app that prints HTML today.
-- [`examples/`](./examples) — starter templates: invoice, report, letter, certificate, label sheet. Build them with `pnpm build && pnpm --filter mbingpdf-examples build`.
+- [`examples/`](./examples) — starter templates: invoice, report, letter, certificate, label sheet, rental form to fill in. Build them with `pnpm build && pnpm --filter mbingpdf-examples build`.
 - [Benchmarks](./docs/benchmarks.md) — speed and file size next to PDFKit, pdfmake and @react-pdf/renderer.
 - [`docs/`](./docs/README.md) — the design and the roadmap.
 

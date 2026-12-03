@@ -2,6 +2,7 @@ import type { Color } from "./color.ts";
 import type { AnyFont, FontBinding } from "./content.ts";
 import { EmbeddedFont } from "./embedded-font.ts";
 import { createEncryptor, type PdfEncryptionOptions } from "./encryption.ts";
+import { FormFields, type PdfFieldOptions } from "./fields.ts";
 import { writeGlyphRun } from "./glyph-run.ts";
 import { type PdfImage, writeImage } from "./image.ts";
 import { PdfDict, PdfName, type PdfObject, type PdfRef, PdfStream, PdfString } from "./objects.ts";
@@ -139,6 +140,12 @@ export interface PdfDocumentOptions extends PdfWriterOptions {
   deterministic?: boolean;
 }
 
+/** Printable ASCII and Latin-1: what a reader may type into a field in a Western language. */
+const TYPABLE = String.fromCharCode(
+  ...Array.from({ length: 0x7f - 0x20 }, (_, i) => 0x20 + i),
+  ...Array.from({ length: 0x100 - 0xa0 }, (_, i) => 0xa0 + i),
+);
+
 /**
  * The document skeleton: catalog, page tree and information dictionary on top of a
  * {@link PdfWriter}. Pages are written as they are added.
@@ -173,9 +180,14 @@ export class PdfDocument {
   readonly #pagesRef: PdfRef;
   readonly #pages: PdfPage[] = [];
   readonly #forms: PdfForm[] = [];
+  readonly #fields: FormFields;
   readonly #opacityStates: Map<string, { name: string; ref: PdfRef }> = new Map();
   readonly #fonts: Map<AnyFont, FontBinding & { ref: PdfRef }> = new Map();
   readonly #embedded: { font: EmbeddedFont; ref: PdfRef }[] = [];
+  /** The embedded copy of each font, by the font. */
+  readonly #embeddedOf: Map<AnyFont, EmbeddedFont> = new Map();
+  /** Embedded fonts that already carry the characters a reader may type into a field. */
+  readonly #typable: Set<EmbeddedFont> = new Set();
   readonly #images: Map<PdfImage, { name: string; ref: PdfRef }> = new Map();
 
   constructor(options: PdfDocumentOptions = {}) {
@@ -247,6 +259,7 @@ export class PdfDocument {
       }
     }
     this.#pagesRef = this.writer.allocate();
+    this.#fields = new FormFields(this.writer);
     if (options.tagged || this.#accessible || this.#archive?.level === "A") {
       this.#structRoot = this.writer.allocate();
       this.#structure = new PdfStructElement(this.writer, "Document", this.#structRoot, {});
@@ -281,6 +294,7 @@ export class PdfDocument {
       imageResource: (image) => this.#imageResource(image),
       spotColorResource: (color) => this.#spotColor(color),
       defaultColorSpace: (space) => this.#defaultColorSpace(space),
+      field: (options, page, structParent) => this.#field(options, page, structParent),
       ...(this.#structure
         ? {
             structure: {
@@ -496,6 +510,7 @@ export class PdfDocument {
             }),
         )
       : undefined;
+    const acroForm = this.#fields.write();
     const infoDict = this.#infoDict();
     const outline = this.#outline();
     const destinations =
@@ -532,6 +547,7 @@ export class PdfDocument {
           ),
         ),
         OutputIntents: outputIntents,
+        AcroForm: acroForm,
         Dests: destinations,
         Outlines: outline,
         // Open the bookmarks panel when the document has bookmarks.
@@ -561,6 +577,31 @@ export class PdfDocument {
     );
     const info = writer.add(infoDict);
     return writer.finish({ root, info });
+  }
+
+  #field(options: PdfFieldOptions, page: PdfRef, structParent: number | undefined): PdfRef {
+    if (this.#print) {
+      throw new Error(
+        "PDF/X-4 does not allow form fields on the page: a file for print is not filled in",
+      );
+    }
+    if (this.#accessible && !options.tooltip) {
+      throw new Error(
+        `PDF/UA needs every form field to say what it asks for: give field "${options.name}" a tooltip`,
+      );
+    }
+    let font: { name: string; ref: PdfRef } | undefined;
+    if (options.type === "text" || options.type === "choice") {
+      font = this.#fontResource(options.font);
+      // A viewer types into the field with its font, so the subset keeps the characters of
+      // English and Indonesian text, not only those of the value shown.
+      const embedded = this.#embeddedOf.get(options.font);
+      if (embedded && !this.#typable.has(embedded)) {
+        embedded.include(TYPABLE);
+        this.#typable.add(embedded);
+      }
+    }
+    return this.#fields.add(options, page, font, structParent);
   }
 
   /** One ExtGState object per distinct opacity pair, shared by every page that uses it. */
@@ -686,6 +727,7 @@ export class PdfDocument {
       const embedded = new EmbeddedFont(font);
       const ref = this.writer.allocate();
       this.#embedded.push({ font: embedded, ref });
+      this.#embeddedOf.set(font, embedded);
       resource = {
         name,
         ref,

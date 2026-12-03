@@ -201,6 +201,13 @@ class PageWriter {
         case "tagged":
           out += this.items(item.items);
           break;
+        case "field": {
+          // A preview shows the field as the PDF opens: its value, or its mark when ticked.
+          const field = item.field;
+          const marked = field.kind === "checkbox" || field.kind === "radio";
+          if (!marked || field.checked) out += this.items(item.items);
+          break;
+        }
         case "shared": {
           // Drawn once per page in <defs>, however often the page uses it.
           let id = this.#shared.get(item.items);
