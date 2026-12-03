@@ -281,9 +281,12 @@ describe("a batch of race bibs (the M3 exit test)", () => {
         Array.from({ length: count }, (_value, i) => bib(i + 1)),
       ),
     );
-    const started = performance.now();
+    // Processor time, not time on the clock: the rest of the suite runs beside this test, and
+    // a busy machine must not fail it. Each test file runs in a process of its own.
+    const started = process.cpuUsage();
     const pdf = await render(document, { deterministic: true });
-    const elapsed = performance.now() - started;
+    const used = process.cpuUsage(started);
+    const elapsed = (used.user + used.system) / 1000;
 
     // Two bibs to a sheet: every page opens in a real PDF engine.
     const pages = await renderPdf("pdfium", pdf, 0.1);
