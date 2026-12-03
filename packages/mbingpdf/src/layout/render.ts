@@ -6,6 +6,7 @@ import {
   PdfDocument,
   type PdfEncryptionOptions,
   type PdfImage,
+  type PdfSignatureOptions,
 } from "../core/index.ts";
 import { shrinkImage } from "../image/index.ts";
 import type { DisplayItem, DisplayPage, FieldInfo } from "./display.ts";
@@ -80,6 +81,12 @@ export interface RenderOptions {
    * `{ userPassword: "…", permissions: { print: false, copy: false } }`.
    */
   encryption?: PdfEncryptionOptions;
+  /**
+   * Leave room for a digital signature, then sign the file with `signPdf` from
+   * `mbingpdf/sign`: `{ field: "approval", reason: "Disetujui" }` signs the `SignatureField`
+   * named `approval`; without a field the signature is invisible. Not with `encryption`.
+   */
+  signature?: PdfSignatureOptions;
   /** Treat warnings as errors: the first one stops the render. */
   strict?: boolean;
   /** Outline every element's box, to see how a layout is put together. */
@@ -679,6 +686,7 @@ function renderSync(document: LayoutNode, options: RenderOptions = {}): Uint8Arr
       ...(tagged ? { tagged: true } : {}),
       ...(props.metadata ? { metadata: props.metadata } : {}),
       ...(options.encryption ? { encryption: options.encryption } : {}),
+      ...(options.signature ? { signature: options.signature } : {}),
     });
     for (const file of props.attachments ?? []) pdf.attach(file);
     const result = layoutPass(document, layoutOptions, toc, (page) =>

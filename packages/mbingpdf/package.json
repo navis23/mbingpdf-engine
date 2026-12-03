@@ -99,6 +99,16 @@
         "default": "./dist/qr/index.cjs"
       }
     },
+    "./sign": {
+      "import": {
+        "types": "./dist/sign/index.d.ts",
+        "default": "./dist/sign/index.js"
+      },
+      "require": {
+        "types": "./dist/sign/index.d.cts",
+        "default": "./dist/sign/index.cjs"
+      }
+    },
     "./svg": {
       "import": {
         "types": "./dist/svg/index.d.ts",

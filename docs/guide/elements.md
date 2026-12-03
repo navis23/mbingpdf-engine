@@ -135,7 +135,7 @@ Fields the reader fills in on screen. Each is a box (border `0.75` in grey and, 
 | `Checkbox({ name })` | `checked`, `value` (the field's value when ticked; default `"Yes"`), `size` (default the font size) |
 | `Radio({ name, value })` | `checked`, `size`. The buttons with one `name` are one group, whose value is the chosen button's `value` |
 | `Select({ name, options })` | A drop-down list. `options`: strings, or `{ value, label }`. `value`, `editable` (the reader may type a value of their own) |
-| `SignatureField({ name })` | An empty place to sign in a viewer. Default height four lines |
+| `SignatureField({ name })` | A place to sign: in a viewer, or with `signPdf` from `mbingpdf/sign`. Default height four lines |
 
 Shared: `label` (what the field asks for: a tooltip, and what screen readers say; PDF/UA needs it), `readOnly`, `required`. A dotted `name` (`renter.name`) puts the field in a group. Fields with the same name share their value. Two fields with one name but different values, two chosen buttons in a group, or a field inside a rotated box are errors. `inspect()` gives each field box a `field: { name, value }`.
 
@@ -161,7 +161,7 @@ Shared: `width` (default `"100%"`), `height` (default 180), `title`, `colors` (t
 | `renderSvg(document)` from `mbingpdf/svg` | `string[]`, one SVG per page |
 | `inspect(document)` | every box on every page, as plain data |
 
-Options: `deterministic`, `compress`, `onWarning`, `strict`, `debug`, `minImageDpi`, `maxImageDpi`, `tagged`, `conformance`, `outputIntent: { profile, identifier }`, `encryption: { userPassword, ownerPassword, permissions }`.
+Options: `deterministic`, `compress`, `onWarning`, `strict`, `debug`, `minImageDpi`, `maxImageDpi`, `tagged`, `conformance`, `outputIntent: { profile, identifier }`, `encryption: { userPassword, ownerPassword, permissions }`, `signature: { field, reason, location, contactInfo, name, size }` (then `signPdf` from `mbingpdf/sign`).
 
 `permissions` (all allowed unless set to `false`): `print` (or `"low"` for a degraded print only), `modify`, `copy`, `annotate`, `fillForms`, `assemble`.
 

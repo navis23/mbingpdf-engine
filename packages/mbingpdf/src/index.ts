@@ -21,6 +21,7 @@ export {
   type PdfEncryptionOptions,
   type PdfImage,
   type PdfMetadata,
+  type PdfSignatureOptions,
   rgb,
   StandardFonts,
   type StructureRole,

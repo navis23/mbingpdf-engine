@@ -97,7 +97,7 @@ Order within this milestone follows user demand.
 - Complex scripts through `@mbingpdf/harfbuzz`; bidirectional text; more hyphenation packs.
 - [x] Interactive forms (AcroForm): text, check box, radio, drop-down and signature fields (2026-12-03).
 - [x] SVG gradients, clip paths, masks and group opacity, and a warning for what SVG artwork loses (2026-12-03, asked by the picture-book app).
-- Digital signatures (PAdES).
+- [x] Digital signatures (PAdES): visible or invisible, RSA and elliptic-curve keys, any signer, RFC 3161 timestamps (2026-12-03).
 - [x] Barcodes; a small chart kit on `Canvas`.
 - [x] WebP images decoded without the platform (lossy, lossless, alpha), on every runtime.
 - [x] Both applications make all their documents with the library (the rental app since 2026-11-14).

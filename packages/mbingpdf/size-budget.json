@@ -9,5 +9,6 @@
   "mbingpdf/jsx-runtime": 512,
   "mbingpdf/jsx-dev-runtime": 512,
   "mbingpdf/barcode": 4096,
-  "mbingpdf/webp": 20480
+  "mbingpdf/webp": 20480,
+  "mbingpdf/sign": 6144
 }

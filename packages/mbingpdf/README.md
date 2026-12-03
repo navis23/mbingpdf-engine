@@ -66,6 +66,7 @@ Node 22 or later, current browsers, Bun, Deno and edge runtimes. There are no ru
 | `mbingpdf/webp` | WebP decoding (lossy, lossless, transparent), without the platform |
 | `mbingpdf/qr` | QR code generation |
 | `mbingpdf/barcode` | One-dimensional barcode patterns |
+| `mbingpdf/sign` | Digital signatures (PAdES) on a rendered file |
 
 ## Licence
 

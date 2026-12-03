@@ -325,6 +325,33 @@ A field is a box like any other: it fills the width unless given one, and takes 
 
 The reader types in the field's font. When that font is embedded, the file keeps its Latin characters (English, Indonesian and the rest of Western Europe) for typing, whatever the document itself uses. Forms meet PDF/A and PDF/UA (where every field needs a `label`); a file for print (PDF/X) cannot have them.
 
+## A digital signature
+
+A signature says who approved the file and proves that nothing in it changed since. Render the file with room for one, then sign it with a key and its certificate:
+
+```ts
+import { createSigner, signPdf } from "mbingpdf/sign";
+
+const pdf = await render(document, {
+  signature: { field: "signature", reason: "Disetujui", location: "Bandung" },
+});
+const signer = await createSigner({ key: keyPem, certificates: certificatePem });
+const signed = await signPdf(pdf, signer);
+```
+
+`field` names the `SignatureField` that shows where it was signed; leave it out and the signature is invisible, listed in the viewer's signature panel. The signature is a PAdES baseline signature (CAdES, SHA-256) over the whole file, made with the platform's Web Crypto: RSA or elliptic-curve keys (P-256, P-384, P-521), PEM or DER. A viewer shows it as valid when it trusts the certificate: for Acrobat that means a certificate from a provider on the Adobe or European trust lists; one you make yourself proves only that the file is unchanged.
+
+The key does not have to be where the file is made. A signer is anything with the certificates and a `sign` function, so a signing service or a hardware token can do the signing:
+
+```ts
+const signed = await signPdf(pdf, {
+  certificates: [certificateDer],
+  sign: (data, hash) => signingService.sign(data, hash), // returns the signature's bytes
+});
+```
+
+For a trusted time, give `createSigner` a `timestamp: timestampFrom("https://timestamp.example/tsr")`; the time-stamping authority's token then goes inside the signature, and the file needs a larger `signature.size` (24000 bytes is ample). Signed files meet PDF/A and PDF/UA; they cannot be encrypted as well.
+
 ## JSX
 
 The same documents can be written as JSX; no React is involved. Set `"jsx": "react-jsx"` and `"jsxImportSource": "mbingpdf"` in `tsconfig.json`.

@@ -15,6 +15,7 @@ import {
   type ShadingOptions,
   writeShading,
 } from "./shading.ts";
+import { SIGNATURE_RANGE_PLACEHOLDER } from "./signature.ts";
 import { srgbProfile } from "./srgb.ts";
 import { StandardFont } from "./standard-font.ts";
 import { PdfStructElement } from "./structure.ts";
@@ -145,6 +146,35 @@ export interface PdfDocumentOptions extends PdfWriterOptions {
    * same input always yields the same bytes. Default `false`, which stamps the current time.
    */
   deterministic?: boolean;
+  /**
+   * Leave room for a digital signature, to be put in afterwards with `signPdf` from
+   * `mbingpdf/sign`. The signature covers the whole file. Not with `encryption`.
+   */
+  signature?: PdfSignatureOptions;
+}
+
+/** Where and how a file is to be signed; the signature itself is made by `signPdf`. */
+export { SIGNATURE_RANGE_PLACEHOLDER };
+
+export interface PdfSignatureOptions {
+  /**
+   * The signature field to sign, by name: a place drawn on a page. Without one the signature
+   * is invisible, listed in the viewer's signature panel only.
+   */
+  field?: string;
+  /** Why the file is signed: "Disetujui", "I agree to the terms". */
+  reason?: string;
+  /** Where it was signed. */
+  location?: string;
+  /** How to reach the signer. */
+  contactInfo?: string;
+  /** The signer's name, as it should be shown; viewers otherwise take it from the certificate. */
+  name?: string;
+  /**
+   * Bytes kept for the signature. Default 16384, enough for a certificate chain of three or
+   * four; a timestamp or a long chain needs more.
+   */
+  size?: number;
 }
 
 /** Printable ASCII and Latin-1: what a reader may type into a field in a Western language. */
@@ -187,6 +217,7 @@ export class PdfDocument {
   readonly #pagesRef: PdfRef;
   readonly #pages: PdfPage[] = [];
   readonly #forms: PdfForm[] = [];
+  readonly #signature: (PdfSignatureOptions & { ref: PdfRef }) | undefined;
   #shadings = 0;
   #patterns = 0;
   #masks = 0;
@@ -219,6 +250,14 @@ export class PdfDocument {
     this.#info = options.info ?? {};
     this.#metadata = options.metadata ?? [];
     this.#deterministic = options.deterministic ?? false;
+    if (options.signature) {
+      if (options.encryption) throw new Error("A file to be signed cannot be encrypted as well");
+      const size = options.signature.size ?? 16384;
+      if (!(Number.isInteger(size) && size >= 1024)) {
+        throw new RangeError("A signature needs at least 1024 bytes of room");
+      }
+      this.#signature = { ...options.signature, size, ref: this.writer.allocate() };
+    }
     this.#lang = options.lang;
     const standards =
       options.conformance === undefined
@@ -322,6 +361,23 @@ export class PdfDocument {
   addPage(options: PdfPageOptions): PdfPage {
     const page = new PdfPage(this.#host(), options);
     this.#pages.push(page);
+    const signature = this.#signature;
+    if (signature && signature.field === undefined && this.#pages.length === 1) {
+      // An invisible signature: a field with no area on the first page.
+      const look = this.createForm([0, 0, 1, 1]);
+      look.end();
+      page.addField({
+        type: "signature",
+        name: "Signature",
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        tooltip: signature.reason ?? "Digital signature",
+        appearance: look,
+        ...(this.#structure ? { element: this.#structure.add("Form") } : {}),
+      });
+    }
     return page;
   }
 
@@ -533,6 +589,7 @@ export class PdfDocument {
   finish(): Uint8Array {
     const writer = this.writer;
     if (this.#pages.length === 0) throw new Error("A PDF needs at least one page");
+    const signature = this.#signature;
     for (const page of this.#pages) page.end();
     for (const form of this.#forms) form.end();
     for (const { font, ref } of this.#embedded) font.write(writer, ref);
@@ -574,7 +631,29 @@ export class PdfDocument {
             }),
         )
       : undefined;
-    const acroForm = this.#fields.write();
+    const acroForm = this.#fields.write(
+      signature ? { name: signature.field ?? "Signature", ref: signature.ref } : undefined,
+    );
+    if (signature) {
+      // Filled in by signPdf: the byte ranges in place, the signature in the zeros.
+      writer.setUnpacked(
+        signature.ref,
+        new PdfDict({
+          Type: new PdfName("Sig"),
+          Filter: new PdfName("Adobe.PPKLite"),
+          SubFilter: new PdfName("ETSI.CAdES.detached"),
+          ByteRange: [0, 1000000000, 1000000000, 1000000000],
+          Contents: new PdfString(new Uint8Array(signature.size ?? 16384), true),
+          M: this.#deterministic ? undefined : PdfString.date(this.#dates().now),
+          Name: signature.name === undefined ? undefined : PdfString.text(signature.name),
+          Reason: signature.reason === undefined ? undefined : PdfString.text(signature.reason),
+          Location:
+            signature.location === undefined ? undefined : PdfString.text(signature.location),
+          ContactInfo:
+            signature.contactInfo === undefined ? undefined : PdfString.text(signature.contactInfo),
+        }),
+      );
+    }
     const infoDict = this.#infoDict();
     const outline = this.#outline();
     const destinations =
@@ -805,10 +884,10 @@ export class PdfDocument {
   }
 
   /** The dates to stamp the file with; none in deterministic mode unless given. */
-  #dates(): { created: Date | undefined; modified: Date | undefined } {
+  #dates(): { created: Date | undefined; modified: Date | undefined; now: Date } {
     this.#now ??= new Date();
     const created = this.#info.creationDate ?? (this.#deterministic ? undefined : this.#now);
-    return { created, modified: this.#info.modDate ?? created };
+    return { created, modified: this.#info.modDate ?? created, now: this.#now };
   }
 
   /** The XMP metadata packet: the same details as the information dictionary, as XML. */

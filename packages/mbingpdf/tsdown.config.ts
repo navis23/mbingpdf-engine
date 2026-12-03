@@ -10,6 +10,7 @@ const config: UserConfig = defineConfig({
     "font/index": "src/font/index.ts",
     "image/index": "src/image/index.ts",
     "qr/index": "src/qr/index.ts",
+    "sign/index": "src/sign/index.ts",
     "svg/index": "src/svg/index.ts",
     "text/index": "src/text/index.ts",
     "webp/index": "src/webp/index.ts",

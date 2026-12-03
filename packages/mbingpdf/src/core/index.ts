@@ -24,6 +24,8 @@ export {
   type PdfDocumentOptions,
   type PdfInfo,
   type PdfMetadata,
+  type PdfSignatureOptions,
+  SIGNATURE_RANGE_PLACEHOLDER,
 } from "./document.ts";
 export { EmbeddedFont, type FontProgram } from "./embedded-font.ts";
 export {

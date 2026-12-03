@@ -121,6 +121,26 @@ export class PdfWriter {
     this.#emit(out.toBytes());
   }
 
+  /**
+   * Writes an object on its own, never packed into an object stream, so that its bytes can be
+   * found in the finished file (a signature's placeholder is filled in that way). Its strings
+   * are not encrypted.
+   */
+  setUnpacked(ref: PdfRef, value: PdfDict): void {
+    this.#assertOpen();
+    const num = ref.num;
+    if (!Number.isInteger(num) || num < 1 || num >= this.#entries.length) {
+      throw new RangeError(`Object ${num} was not allocated by this writer`);
+    }
+    if (this.#entries[num] !== undefined) throw new Error(`Object ${num} is already written`);
+    const out = new ByteWriter();
+    out.ascii(`${num} 0 obj\n`);
+    writeObject(out, value);
+    out.ascii("\nendobj\n");
+    this.#entries[num] = { kind: "direct", offset: this.#offset };
+    this.#emit(out.toBytes());
+  }
+
   /** Writes the cross-reference data and trailer, and returns the complete file. */
   finish(trailer: PdfTrailer): Uint8Array {
     this.#assertOpen();

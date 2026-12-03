@@ -209,7 +209,9 @@ function check(options: PdfFieldOptions): void {
       `Field name "${options.name}" is not valid: dots separate parts, and no part may be empty`,
     );
   }
-  if (!(options.width > 0 && options.height > 0)) {
+  // An invisible signature has no area; every other field must have some.
+  const invisible = options.type === "signature" && options.width === 0 && options.height === 0;
+  if (!invisible && !(options.width > 0 && options.height > 0)) {
     throw new RangeError(`Field "${options.name}" needs a width and a height above zero`);
   }
   if (options.type === "text") {
@@ -334,7 +336,15 @@ export class FormFields {
   }
 
   /** Writes every field and returns the `AcroForm` dictionary, or nothing without fields. */
-  write(): PdfDict | undefined {
+  write(signed?: { name: string; ref: PdfRef }): PdfDict | undefined {
+    if (signed) {
+      const field = this.#fields.get(signed.name);
+      if (!field) throw new Error(`There is no signature field "${signed.name}" to sign`);
+      if (field.type !== "signature") {
+        throw new Error(`"${signed.name}" is a ${field.type} field, not a signature field`);
+      }
+      field.value = signed.ref;
+    }
     if (this.#fields.size === 0) return undefined;
     const writer = this.#writer;
 
@@ -403,7 +413,8 @@ export class FormFields {
       Fields: roots.map(refOf),
       // The fields carry their own drawings; a viewer must not replace them on opening.
       NeedAppearances: false,
-      SigFlags: signatures ? 1 : undefined,
+      // A signed file is only added to from now on, never rewritten (bit 2).
+      SigFlags: signed ? 3 : signatures ? 1 : undefined,
       DR:
         this.#fonts.size > 0
           ? new PdfDict({ Font: new PdfDict(Object.fromEntries(this.#fonts)) })
