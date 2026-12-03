@@ -224,7 +224,9 @@ describe.skipIf(!hasOpenssl)("digital signatures", () => {
       async sign(data, hash) {
         asked.push(data.length);
         expect(hash).toBe("SHA-256");
-        return new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, data));
+        return new Uint8Array(
+          await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, data as BufferSource),
+        );
       },
     };
     const signed = await signPdf(await render(contract(), { signature: {} }), service);
