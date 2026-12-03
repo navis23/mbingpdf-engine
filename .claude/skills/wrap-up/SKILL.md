@@ -90,6 +90,13 @@ where we are and what to do next, in under 2 minutes. Plain language, no private
    in "In progress"), or stash it. Commit message: `docs(wrap-up): session <N> — <summary>`.
    Do not push unless the user asks.
 
+8b. **Report status to the owner's studio map**, only when the `hub_report_status` tool is loaded
+   (a machine-local tool server; absent elsewhere). Call it once, after the commit (and the push, if
+   the user asked for one): `phase`, `live_release` (the published versions), `tests` (as they ran
+   this session; leave out what did not run), `waiting_on` (from "Waiting on the owner"), `next_step`
+   (Next steps #1), `risks` with dates (only real ones), `live_urls`. Leave a field out rather than
+   guess. If the tool is not loaded, skip this and say so in the report.
+
 9. **Report to the user** in ≤10 lines: session number, what's recorded, the first next step,
    anything waiting on them, whether there are unpushed commits, and that a new session can start
    with `/resume`.

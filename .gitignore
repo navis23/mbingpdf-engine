@@ -7,3 +7,6 @@ coverage/
 .artifacts/
 .tmp-*/
 .mbingpdf-dev/
+
+# Machine-only Claude Code settings
+.claude/settings.local.json
