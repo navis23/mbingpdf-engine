@@ -1,5 +1,5 @@
 # HANDOFF — mbingpdf
-_Updated: 2026-12-03 23:25 WIB · Session 6 · Milestone: M6 Advanced (M0–M5 done but for manual checks) · Branch: main_
+_Updated: 2026-12-04 00:05 WIB · Session 6 · Milestone: M6 Advanced (M0–M5 done but for manual checks) · Branch: main_
 
 ## Where we are
 mbingpdf 0.2.5 is on npm (tag `v0.2.5`, provenance): interactive forms, SVG paint (gradients, clip paths,
@@ -18,6 +18,8 @@ masks, group opacity) and digital signatures (`mbingpdf/sign`) were added this s
   pdfsig, `openssl cms -verify`, qpdf and veraPDF (`test/sign.test.ts`).
 - The 5,000-bib test's budget is now processor time (`test/elements.test.ts`): it failed on a busy machine
   although the render is as fast as in 0.2.3.
+- Announced 0.2.5 on the hub to 15 projects (one note each, no reply expected; update command, what is new,
+  and that `strict: true` now stops on SVG features mbingpdf does not draw).
 - Joined the owner's agent hub (machine-local install, nothing committed). Answers and the release notes went
   into the picture-book app's notes file (uncommitted there, by design).
 
@@ -25,8 +27,8 @@ masks, group opacity) and digital signatures (`mbingpdf/sign`) were added this s
 Nothing half-done.
 
 ## Next steps (in order)
-1. Check the hub and the apps' notes files for new requests (the picture-book app may report on 0.2.4's SVG
-   paint); fix what they find.
+1. `hub_inbox`: read replies to the 0.2.5 note and any new requests, and the apps' notes files (the picture-book
+   app may report on 0.2.4's SVG paint); fix what they find. The hub tools load in a fresh session.
 2. If nobody asks for anything: ask the owner which M6 item comes next. Candidates in `docs/05-roadmap.md` M6:
    complex scripts (`@mbingpdf/harfbuzz`), long-term signature validation (B-LT, row 104), the follow-ups list.
 3. To release: `pnpm changeset` per change, `pnpm version`, commit "Version x.y.z", push, wait for CI, then
@@ -57,6 +59,8 @@ Nothing half-done.
 - A type 2 function reads its input raw: alone it is right only on the domain [0, 1].
 - Signatures: the placeholder must stay outside object streams; `/SigFlags` sits in a compressed object, so
   tests that grep for it render with `compress: false`.
+- `hub_send` reaches one project at a time; there is no list of projects (take it from mbing-hub's
+  `docs/handoff.md`). `hub export --out <file> --project mbingpdf` shows what was sent.
 - rolldown size probes need `--dir` (several chunks). `npm view` lags after a publish; the tarball URL is truth.
 - CI's gzip measures about 1 kB more than here: leave size budgets room. Never edit root `CHANGELOG.md`.
 - veraPDF runs from Docker image `verapdf/cli`. Toolchain: Node 26, pnpm 10, Deno 2, Chromium, qpdf, poppler,

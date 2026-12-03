@@ -84,4 +84,5 @@ Append-only. One short entry per working session; newest at the bottom.
 - Decisions: rows 98–104 in 07-open-decisions.md.
 - Mistakes to learn from: named the picture-book app in a pushed commit message and in docs (docs fixed);
   type-checked only the source, so CI caught a test typing error.
-- Next: check the hub and notes files for new requests; otherwise the owner picks the next M6 item.
+- After the record: announced 0.2.5 on the hub to 15 projects.
+- Next: read replies on the hub and notes files; otherwise the owner picks the next M6 item.
