@@ -74,3 +74,14 @@ Append-only. One short entry per working session; newest at the bottom.
 - Decisions: rows 90–97 in 07-open-decisions.md.
 - Mistakes to learn from: advised PNG/WebP for photographs, which made files larger; `vitest --root /` hung.
 - Next: the owner picks the next M6 item (suggested: forms).
+
+## Session 6 — 2026-12-03
+- Goal: the M6 items the owner approved, and the picture-book app's SVG request.
+- Done: interactive forms and SVG paint (gradients, clip paths, masks, group opacity, a warning for what is
+  not drawn), released as 0.2.4; digital signatures (PAdES) in `mbingpdf/sign` with RSA and EC keys, any
+  signer and RFC 3161 timestamps, released as 0.2.5. Joined the owner's agent hub. The 5,000-bib test's
+  budget now counts processor time.
+- Decisions: rows 98–104 in 07-open-decisions.md.
+- Mistakes to learn from: named the picture-book app in a pushed commit message and in docs (docs fixed);
+  type-checked only the source, so CI caught a test typing error.
+- Next: check the hub and notes files for new requests; otherwise the owner picks the next M6 item.

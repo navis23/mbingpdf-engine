@@ -90,7 +90,7 @@ _Status: done except the manual check. PDF/A-2b, 2u, 2a and PDF/A-3b, 3u, 3a; ta
 
 ## M6 — Advanced
 
-_Status: in progress. Done: barcodes (Code 128, EAN-13, EAN-8, UPC-A, Code 39, ITF, ITF-14) and the chart kit (bar, line, pie) with text on `Canvas`; WebP decoding of our own (`mbingpdf/webp`, 2026-11-11, released in 0.2.0); interactive forms and SVG gradients, clipping and masks (2026-12-03); fixes and small additions from both applications' adoption rounds (0.2.1 to 0.2.3, 2026-11-14). The rest waits for demand._
+_Status: in progress. Done: barcodes (Code 128, EAN-13, EAN-8, UPC-A, Code 39, ITF, ITF-14) and the chart kit (bar, line, pie) with text on `Canvas`; WebP decoding of our own (`mbingpdf/webp`, 2026-11-11, released in 0.2.0); interactive forms, SVG gradients, clipping and masks, and digital signatures (2026-12-03, released in 0.2.4 and 0.2.5); fixes and small additions from both applications' adoption rounds (0.2.1 to 0.2.3, 2026-11-14). The rest waits for demand._
 
 Order within this milestone follows user demand.
 

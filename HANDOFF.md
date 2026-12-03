@@ -1,77 +1,66 @@
 # HANDOFF — mbingpdf
-_Updated: 2026-11-14 12:58 WIB · Session 5 · Milestone: M6 Advanced (M0–M5 done but for manual checks) · Branch: main_
+_Updated: 2026-12-03 23:25 WIB · Session 6 · Milestone: M6 Advanced (M0–M5 done but for manual checks) · Branch: main_
 
 ## Where we are
-mbingpdf 0.2.3, `@mbingpdf/react` and `@mbingpdf/vue` 0.1.2 and `@mbingpdf/dev` 0.1.1 are on npm (tag `v0.2.3`).
-Both applications now make all their documents with the library: the running-event app (Vue, round 6 clean) and
-the rental app (React, rounds 1 and 2 answered). Every release is recorded in a dated root `CHANGELOG.md` and as a
-GitHub Release. M6 goes on by demand.
+mbingpdf 0.2.5 is on npm (tag `v0.2.5`, provenance): interactive forms, SVG paint (gradients, clip paths,
+masks, group opacity) and digital signatures (`mbingpdf/sign`) were added this session. Adapters stay at 0.1.2,
+`@mbingpdf/dev` at 0.1.1. Both applications make all their documents with the library; a third private app
+(the picture-book app) now asks for features too. The rest of M6 waits for demand.
 
 ## Done this session
-- Running-event app round 5: `maxImageDpi` stores oversized images at the size they are drawn
-  (`src/image/resize.ts`, `src/layout/render.ts`); released as 0.2.1. Round 6 came back clean.
-- Rental app round 1 (0.2.2, adapters 0.1.2): headers and footers measured per page; a heading never ends a page
-  even alone in its box; percentage heights inside `Absolute` (`src/layout/engine.ts`); letter-spaced text stays
-  copyable (`paint.ts`, `pdf.ts`); themes without circular types (`theme.ts`); `leading` on text; `PdfPreview`
-  `fallback` and a quieter lazy `usePdf` (`packages/react`, `packages/vue`).
-- Rental app round 2 (0.2.3): no stray space after a letter-spaced label; image advice corrected in
-  `docs/guide/adopting.md` (photographs stay JPEG).
-- Changelog and versioning: `scripts/changelog.mjs` writes the root `CHANGELOG.md` on `pnpm version`;
-  `docs/09-versioning.md` is the policy; GitHub Releases exist for v0.1.0 to v0.2.3; the Release workflow now
-  tags and writes the GitHub Release itself (`.github/workflows/release.yml`).
-- Answers written into both apps' own notes files (uncommitted there, by design).
+- Interactive forms (0.2.4): `TextField`, `Checkbox`, `Radio`, `Select`, `SignatureField`
+  (`src/core/fields.ts`, `src/layout/`), PDF/A and PDF/UA clean.
+- SVG paint for the picture-book app (0.2.4): shadings, patterns, soft masks and groups (`src/core/shading.ts`,
+  `src/layout/svg-input.ts`, `src/layout/pdf.ts`, `src/layout/bounds.ts`); an `unsupported-svg` warning names
+  what is not drawn. Matched librsvg, Chromium, pdf.js and PDFium.
+- Digital signatures (0.2.5): `render(…, { signature })` leaves room (`src/core/document.ts`,
+  `src/core/writer.ts` `setUnpacked`); `signPdf`, `createSigner`, `timestampFrom` in `src/sign/`. Verified with
+  pdfsig, `openssl cms -verify`, qpdf and veraPDF (`test/sign.test.ts`).
+- The 5,000-bib test's budget is now processor time (`test/elements.test.ts`): it failed on a busy machine
+  although the render is as fast as in 0.2.3.
+- Joined the owner's agent hub (machine-local install, nothing committed). Answers and the release notes went
+  into the picture-book app's notes file (uncommitted there, by design).
 
 ## In progress (not finished)
 Nothing half-done.
 
 ## Next steps (in order)
-1. Ask the owner which M6 item comes next; recommended: interactive forms (AcroForm), then digital signatures
-   (both fit the rental agreement). Plan in `docs/05-roadmap.md`, M6.
-2. If either app reports again, read the new round in its mbingpdf notes file and fix what it finds.
-3. At the next release, watch the workflow's new "Tag and write the GitHub Release" step: it has never run.
-4. Follow-ups only on demand: preview zoom; a JPEG encoder so `maxImageDpi` can shrink photographs (row 96,
-   deferred until a third application with photographs asks); `maxLines`; long-table speed; crop marks in the SVG
-   preview; GS1-128, Data Matrix, PDF417; WOFF2 in browsers (row 79).
-5. To release: `pnpm changeset` per change, `pnpm version`, commit "Version x.y.z", push, wait for CI, then
+1. Check the hub and the apps' notes files for new requests (the picture-book app may report on 0.2.4's SVG
+   paint); fix what they find.
+2. If nobody asks for anything: ask the owner which M6 item comes next. Candidates in `docs/05-roadmap.md` M6:
+   complex scripts (`@mbingpdf/harfbuzz`), long-term signature validation (B-LT, row 104), the follow-ups list.
+3. To release: `pnpm changeset` per change, `pnpm version`, commit "Version x.y.z", push, wait for CI, then
    `gh workflow run release.yml --ref main -f dry-run=false`. Details in `docs/09-versioning.md`.
 
 ## Waiting on the owner
-- Which M6 item comes next (suggested: forms).
-- Confirming the versioning rule in `docs/09-versioning.md` (below 1.0: fixes and non-breaking additions are
-  patches; minors only for changes an application must act on).
-- Manual checks with Acrobat: PDF/X-4 preflight, copying text, the accessibility checker on a PDF/UA file.
+- Confirming the versioning rule in `docs/09-versioning.md` (below 1.0 additions ship as patches).
+- Manual checks with Acrobat: PDF/X-4 preflight, copying text, the PDF/UA checker, filling a form, and a signed
+  file's signature panel.
+- Optional: commit 648838b's message names the picture-book app; rewriting it needs a force-push. Recommended:
+  leave it.
 
 ## Decisions this session
-- Images stored at drawn size → row 90 · per-page headers and footers → row 91 · headings never end a page → row 92
-- Percentage heights in `Absolute` → row 93 · copyable letter spacing → row 94 · theme types → row 95
-- `maxImageDpi` leaves JPEG alone → row 96 · versioning and changelog → row 97
+- Forms → rows 98–99 · SVG paint, the dropped-feature warning, mixed colour spaces → rows 100–102
+- Digital signatures, and who holds the key → rows 103–104
 
 ## Health
-- Git: clean · last commit 22007f3 One dated changelog for every release (before this record) · in sync
-- Checks: typecheck pass · lint pass (5 old warnings) · build pass · size pass · tests 626 of 626 pass
-- Published: mbingpdf 0.2.3; @mbingpdf/react, /vue 0.1.2; @mbingpdf/dev 0.1.1 — all with provenance
+- Git: clean after this record · last code commit 3acb6b3 (bib budget) · in sync with origin
+- Checks: typecheck pass · lint pass (5 old warnings) · build pass · size pass · tests 664 of 664 pass
+- Published: mbingpdf 0.2.5; @mbingpdf/react, /vue 0.1.2; @mbingpdf/dev 0.1.1 — all with provenance
 
 ## Gotchas / don't redo
-- The repo is public; the two apps are private. Keep their details generic in committed files.
-- Run `vitest` from the repository root; never `--root /` (it scans the disk and hangs). Put throwaway probes
-  under `packages/mbingpdf/test/.tmp/` and delete them.
-- Run checks as their own step before committing; look at CI before the next push.
-- CI's gzip measures about 1 kB more than this machine's: leave size budgets a few kB of room.
-- `UPDATE_GOLDEN=1` also rewrites PNGs with invisible differences: `git checkout` them, keep `digests.json`.
-- CI type-checks before it builds: nothing may depend on `dist/` existing (the site maps to source).
-- Release: never give `actions/setup-node` a `registry-url`. `npm view` lags a few minutes after a publish; the
-  workflow log is the truth. Never edit `CHANGELOG.md` at the root by hand: it is generated.
-- On 0.x a caret range does not cross minors, which is why non-breaking work ships as patches.
-- Letter spacing: `Tc` alone does not make poppler extract the words; the `ActualText` span does. pdf.js still
-  splits widely spaced text (known, documented).
-- Photographs are smaller as JPEG than as PNG or WebP decoded to pixels; do not advise otherwise.
-- WebP: compare against libwebp; VP8 tables came from the installed library, never type them.
-- `pkill -f <pattern>` in a Bash call can match its own shell and kill it.
-- Chart colours and anything from the theme must be resolved inside `draw`, not when the element is made.
-- Barcode patterns typed from memory were wrong twice; the scanners (zbar, ZXing) are the judge.
-- veraPDF runs from Docker image `verapdf/cli`. Do not use Yoga; no Brotli decoder without a decision (row 79).
-- Toolchain here: Node 26, pnpm 10, Deno 2, system Chromium, qpdf, poppler, zbar, ZXing, Docker, ImageMagick.
-  No Bun (CI covers it).
+- The repo is public; the apps are private. Call the third one "the picture-book app" in committed files.
+- Run `vitest` from the repository root (its alias maps `mbingpdf` to source); never `--root /`.
+- `pnpm typecheck` checks the tests too (`tsconfig.test.json`); `tsc -p .` alone missed a test error in CI.
+- Other projects build on this machine at the same time: never judge speed from one wall-clock run.
+- PDF/A: a DeviceRGB shading inside a pattern must name the ICC space directly (`writeShading`'s `profiled`).
+- A type 2 function reads its input raw: alone it is right only on the domain [0, 1].
+- Signatures: the placeholder must stay outside object streams; `/SigFlags` sits in a compressed object, so
+  tests that grep for it render with `compress: false`.
+- rolldown size probes need `--dir` (several chunks). `npm view` lags after a publish; the tarball URL is truth.
+- CI's gzip measures about 1 kB more than here: leave size budgets room. Never edit root `CHANGELOG.md`.
+- veraPDF runs from Docker image `verapdf/cli`. Toolchain: Node 26, pnpm 10, Deno 2, Chromium, qpdf, poppler,
+  OpenSSL, librsvg, zbar, ZXing, Docker. No Bun (CI covers it).
 
 ## Resume checklist
 1. Read this file, then `CLAUDE.md` if it exists, then M6 in `docs/05-roadmap.md`.
