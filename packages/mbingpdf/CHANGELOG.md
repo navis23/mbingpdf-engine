@@ -1,5 +1,12 @@
 # mbingpdf
 
+## 0.2.4
+
+### Patch Changes
+
+- 492d84e: Interactive forms. `TextField`, `Checkbox`, `Radio`, `Select` and `SignatureField` make a PDF the reader fills in on screen and saves: each field has a `name` to read its value back by, a `label` for tooltips and screen readers, and `readOnly` and `required`. Text fields take `lines`, `maxLength` and `comb` (one character per box). Radio buttons with the same name are one group; fields with the same name share a value, so one in a running head is the same field on every page. Fields are drawn by the library, so they look the same in every viewer before they are touched, and they meet PDF/A-2, PDF/A-3 and PDF/UA-1. When a field's font is embedded, the file keeps its Latin characters for typing. `inspect()` gives a field box its name and value. In the core, `page.addField()` adds a field drawn by the caller.
+- 648838b: SVG artwork draws gradients, clip paths and masks. `Svg` now reads linear and radial gradients (on fills and strokes; focal point, stop opacity, `gradientUnits`, `gradientTransform`, `href` and the `pad`, `reflect` and `repeat` spread methods), `clip-path` (on shapes and groups, nested, in user or box units, with `clip-rule`) and `mask` (luminance and alpha). All are drawn as vectors: shadings and soft masks, never an image; stop colours follow the same path as solid ones, so a CMYK print file stays CMYK. `opacity` on a group now fades the group as one picture, as browsers do, and strokes carry SVG's miter limit. What an `Svg` uses that is not drawn (text, images, patterns, filters, markers, `<style>` sheets) is named in a new `unsupported-svg` warning, an error under `strict`. A paint pointing at nothing now paints nothing, as in a browser, instead of black. In the core, `createShading`, `createPattern`, `createSoftMask` and transparency-group forms (`createForm(bbox, { group })`), with `content.shading()`, `fillPattern()` and `strokePattern()`.
+
 ## 0.2.3
 
 ### Patch Changes
