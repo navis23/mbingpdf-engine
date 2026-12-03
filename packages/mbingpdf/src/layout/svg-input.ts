@@ -1,26 +1,23 @@
 /**
  * Reading SVG artwork into the display list, as vector shapes.
  *
- * Covers what logos and illustrations exported from drawing tools use: paths, basic shapes,
- * groups, transforms, solid fills and strokes, opacity, and `<use>`. Gradients, patterns,
- * text, images, filters, clipping and masks are not supported; shapes that rely on them are
- * drawn in plain black or skipped.
+ * Covers what logos and illustrations use: paths, basic shapes, groups, transforms, `<use>`,
+ * solid fills and strokes, linear and radial gradients, opacity (a group fades as one picture),
+ * clip paths and masks. Text, images, patterns, filters, markers and style sheets are not
+ * read: what depends on them is drawn plainly or left out, and each is named in the drawing's
+ * `dropped` list so the caller can say so.
  */
 import { type Color, gray, rgb } from "../core/index.ts";
-import type { DisplayItem, PathCommand, StrokeStyle } from "./display.ts";
-
-/** `[a, b, c, d, e, f]`: x' = a·x + c·y + e, y' = b·x + d·y + f. */
-type Matrix = readonly [number, number, number, number, number, number];
-const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
-
-const multiply = (m: Matrix, n: Matrix): Matrix => [
-  m[0] * n[0] + m[2] * n[1],
-  m[1] * n[0] + m[3] * n[1],
-  m[0] * n[2] + m[2] * n[3],
-  m[1] * n[2] + m[3] * n[3],
-  m[0] * n[4] + m[2] * n[5] + m[4],
-  m[1] * n[4] + m[3] * n[5] + m[5],
-];
+import {
+  type Bounds,
+  IDENTITY,
+  type Matrix,
+  multiply,
+  pathBounds,
+  transformBounds,
+  union,
+} from "./bounds.ts";
+import type { DisplayItem, Gradient, GradientStop, PathCommand, StrokeStyle } from "./display.ts";
 
 interface Element {
   name: string;
@@ -79,11 +76,10 @@ const NAMED_COLORS: Record<string, string> = {
   royalblue: "#4169e1", dodgerblue: "#1e90ff", turquoise: "#40e0d0", tomato: "#ff6347",
 };
 
-/** A paint: a colour, nothing, or "the text colour". */
-type Paint = Color | "none" | "current";
+/** A paint: a colour, nothing, "the text colour", or a gradient or pattern by its id. */
+type Paint = Color | "none" | "current" | { readonly ref: string; readonly fallback?: Paint };
 
-function parsePaint(value: string): Paint | undefined {
-  const text = value.trim().toLowerCase();
+function parseColor(text: string): Color | "none" | "current" | undefined {
   if (text === "none" || text === "transparent") return "none";
   if (text === "currentcolor") return "current";
   const hexText = NAMED_COLORS[text] ?? text;
@@ -103,8 +99,17 @@ function parsePaint(value: string): Paint | undefined {
     };
     return rgb(channel(parts[0]), channel(parts[1]), channel(parts[2]));
   }
-  // Gradients and patterns ("url(#…)") and unknown names: not supported.
   return undefined;
+}
+
+function parsePaint(value: string): Paint | undefined {
+  const text = value.trim();
+  const reference = /^url\(\s*['"]?#([^'")\s]+)['"]?\s*\)\s*(.*)$/i.exec(text);
+  if (reference) {
+    const fallback = reference[2] ? parseColor((reference[2] as string).toLowerCase()) : undefined;
+    return { ref: reference[1] as string, ...(fallback ? { fallback } : {}) };
+  }
+  return parseColor(text.toLowerCase());
 }
 
 const number = (value: string | undefined, fallback = 0): number => {
@@ -363,11 +368,26 @@ interface DrawState {
   strokeWidth: number;
   cap: StrokeStyle["cap"];
   join: StrokeStyle["join"];
+  miterLimit: number;
   dash: readonly number[] | undefined;
   evenOdd: boolean;
   fillOpacity: number;
   strokeOpacity: number;
 }
+
+const INITIAL: DrawState = {
+  fill: gray(0),
+  stroke: "none",
+  strokeWidth: 1,
+  cap: undefined,
+  join: undefined,
+  // SVG's default; PDF's is 10, so it is always written.
+  miterLimit: 4,
+  dash: undefined,
+  evenOdd: false,
+  fillOpacity: 1,
+  strokeOpacity: 1,
+};
 
 const KAPPA = 0.5522847498307936;
 
@@ -474,9 +494,78 @@ export interface ParsedSvg {
    * very same array each time, which is how a backend knows artwork it has drawn before.
    */
   items(currentColor: Color, monochrome?: boolean): readonly DisplayItem[];
+  /**
+   * What the drawing uses that is not drawn, such as `<text id="title">` or `filter on <g>`:
+   * where a browser would show it, the page will differ. Known once `items()` has been called.
+   */
+  readonly dropped: readonly string[];
 }
 
 const parsed: Map<string, ParsedSvg> = new Map();
+
+/** Elements whose content is never drawn: definitions and descriptions. */
+const NOT_DRAWN: ReadonlySet<string> = new Set([
+  "defs",
+  "symbol",
+  "clipPath",
+  "mask",
+  "linearGradient",
+  "radialGradient",
+  "pattern",
+  "marker",
+  "filter",
+  "metadata",
+  "title",
+  "desc",
+  "script",
+]);
+
+/** Elements that show something mbingpdf cannot draw. */
+const UNSUPPORTED: ReadonlySet<string> = new Set([
+  "text",
+  "image",
+  "foreignObject",
+  "video",
+  "audio",
+  "iframe",
+  "canvas",
+]);
+
+const SHAPES: ReadonlySet<string> = new Set([
+  "path",
+  "rect",
+  "circle",
+  "ellipse",
+  "line",
+  "polyline",
+  "polygon",
+]);
+
+const CONTAINERS: ReadonlySet<string> = new Set(["g", "svg", "a", "switch"]);
+
+/** How an element is named in a warning: `<g id="sky">`, or `<g>`. */
+const describe = (element: Element): string =>
+  element.attributes.id ? `<${element.name} id="${element.attributes.id}">` : `<${element.name}>`;
+
+/** An element's presentation attributes, with its `style` attribute laid over them. */
+function styleOf(element: Element): Record<string, string> {
+  const a: Record<string, string> = { ...element.attributes };
+  for (const declaration of (element.attributes.style ?? "").split(";")) {
+    const colon = declaration.indexOf(":");
+    if (colon > 0) a[declaration.slice(0, colon).trim()] = declaration.slice(colon + 1).trim();
+  }
+  return a;
+}
+
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+
+/** A number, a fraction or a percentage: `0.5` and `50%` are both a half. */
+function fraction(value: string | undefined, fallback: number): number {
+  if (value === undefined) return fallback;
+  const parsed = Number.parseFloat(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return value.trim().endsWith("%") ? parsed / 100 : parsed;
+}
 
 /** Reads an SVG document. Throws when it has no `<svg>` element or no usable size. */
 export function parseSvg(source: string | Uint8Array): ParsedSvg {
@@ -508,24 +597,225 @@ export function parseSvg(source: string | Uint8Array): ParsedSvg {
   };
   index(svg);
 
-  const byColor = new Map<string, readonly DisplayItem[]>();
-  const result: ParsedSvg = {
-    width,
-    height,
-    items(currentColor, monochrome = false) {
-      const colorKey = JSON.stringify(currentColor) + (monochrome ? "!" : "");
-      let made = byColor.get(colorKey);
-      if (!made) {
-        made = itemsFor(currentColor, monochrome);
-        byColor.set(colorKey, made);
-      }
-      return made;
-    },
+  const dropped = new Set<string>();
+  const drop = (what: string): void => {
+    dropped.add(what);
   };
+
+  /** A length in user space: a number, or a percentage of the drawing's width or height. */
+  const length = (value: string | undefined, fallback: number, axis: "x" | "y" | "r"): number => {
+    if (value === undefined) return fallback;
+    const parsed = Number.parseFloat(value);
+    if (!Number.isFinite(parsed)) return fallback;
+    if (!value.trim().endsWith("%")) return parsed;
+    const whole =
+      axis === "x"
+        ? width
+        : axis === "y"
+          ? height
+          : Math.sqrt((width * width + height * height) / 2);
+    return (parsed / 100) * whole;
+  };
+
+  /** The box around an element's shapes, in its own coordinates (strokes left out). */
+  const boxOf = (element: Element, matrix: Matrix, depth: number): Bounds | undefined => {
+    if (depth > 32) return undefined;
+    const a = styleOf(element);
+    if (a.display === "none") return undefined;
+    if (SHAPES.has(element.name)) return pathBounds(transformPath(shapePath(element), matrix));
+    if (element.name === "use") {
+      const reference = ids.get((a.href ?? a["xlink:href"] ?? "").replace(/^#/, ""));
+      if (!reference) return undefined;
+      const moved = multiply(matrix, [1, 0, 0, 1, number(a.x), number(a.y)]);
+      if (reference.name === "symbol") {
+        let out: Bounds | undefined;
+        for (const child of reference.children) {
+          out = union(
+            out,
+            boxOf(child, multiply(moved, parseTransform(styleOf(child).transform)), depth + 1),
+          );
+        }
+        return out;
+      }
+      return boxOf(
+        reference,
+        multiply(moved, parseTransform(styleOf(reference).transform)),
+        depth + 1,
+      );
+    }
+    if (!CONTAINERS.has(element.name)) return undefined;
+    let out: Bounds | undefined;
+    for (const child of element.children) {
+      out = union(
+        out,
+        boxOf(child, multiply(matrix, parseTransform(styleOf(child).transform)), depth + 1),
+      );
+    }
+    return out;
+  };
+
+  /** The matrix of `objectBoundingBox` units: the unit square onto the box. */
+  const unitsOf = (bounds: Bounds): Matrix => [
+    bounds[2] - bounds[0],
+    0,
+    0,
+    bounds[3] - bounds[1],
+    bounds[0],
+    bounds[1],
+  ];
+  const empty = (bounds: Bounds | undefined): boolean =>
+    !bounds || !(bounds[2] > bounds[0]) || !(bounds[3] > bounds[1]);
+
+  /** A gradient's attributes and stops, gathered through the gradients it refers to. */
+  const gradientOf = (
+    element: Element,
+  ): { kind: "linear" | "radial"; a: Record<string, string>; stops: Element[] } => {
+    const a: Record<string, string> = {};
+    let stops: Element[] | undefined;
+    const seen = new Set<Element>();
+    for (
+      let current: Element | undefined = element;
+      current && !seen.has(current);
+      current = ids.get(
+        (current.attributes.href ?? current.attributes["xlink:href"] ?? "").replace(/^#/, ""),
+      )
+    ) {
+      seen.add(current);
+      // Geometry carries over only between gradients of the same kind.
+      const own = styleOf(current);
+      for (const [key, value] of Object.entries(own)) {
+        const geometric = ["x1", "y1", "x2", "y2", "cx", "cy", "r", "fx", "fy", "fr"].includes(key);
+        if (geometric && current.name !== element.name) continue;
+        if (!(key in a)) a[key] = value;
+      }
+      const ownStops = current.children.filter((child) => child.name === "stop");
+      if (!stops && ownStops.length > 0) stops = ownStops;
+    }
+    return { kind: element.name === "linearGradient" ? "linear" : "radial", a, stops: stops ?? [] };
+  };
+
   const itemsFor = (currentColor: Color, monochrome: boolean): DisplayItem[] => {
-    // In one colour, everything that is painted at all is painted in that colour.
-    const resolve = (paint: Paint): Color | undefined =>
-      paint === "none" ? undefined : paint === "current" || monochrome ? currentColor : paint;
+    /**
+     * A paint resolved for one shape: a colour with its opacity, a gradient, or nothing.
+     * `bounds` is the shape's box in its own coordinates, `local` places them in the artwork.
+     */
+    const resolve = (
+      paint: Paint,
+      opacity: number,
+      bounds: Bounds | undefined,
+      local: Matrix,
+      plain: boolean,
+    ): { color: Color; opacity: number } | { gradient: Gradient } | undefined => {
+      if (paint === "none" || opacity <= 0) return undefined;
+      if (paint === "current") return { color: currentColor, opacity };
+      if (!("ref" in paint)) return { color: plain ? currentColor : paint, opacity };
+      const target = ids.get(paint.ref);
+      if (!target || (target.name !== "linearGradient" && target.name !== "radialGradient")) {
+        if (target?.name === "pattern") drop(`pattern fill ${describe(target)}`);
+        else if (!target && !paint.fallback)
+          drop(`paint url(#${paint.ref}), which is not in the drawing`);
+        return paint.fallback ? resolve(paint.fallback, opacity, bounds, local, plain) : undefined;
+      }
+      // In one colour, everything that is painted at all is painted in that colour.
+      if (plain) return { color: currentColor, opacity };
+      const { kind, a, stops: stopElements } = gradientOf(target);
+      const stops: GradientStop[] = [];
+      for (const stop of stopElements) {
+        const sa = styleOf(stop);
+        const color = parseColor((sa["stop-color"] ?? "black").trim().toLowerCase());
+        stops.push({
+          offset: clamp01(Math.max(fraction(sa.offset, 0), stops.at(-1)?.offset ?? 0)),
+          color: color === "current" ? currentColor : color === "none" || !color ? gray(0) : color,
+          opacity: clamp01(fraction(sa["stop-opacity"], 1)) * (color === "none" ? 0 : 1) * opacity,
+        });
+      }
+      const last = stops.at(-1);
+      if (!last) return undefined;
+      if (stops.length === 1) return { color: last.color, opacity: last.opacity };
+      const boxUnits = a.gradientUnits !== "userSpaceOnUse";
+      // A box of no width or height has no gradient: the shape is not painted.
+      if (boxUnits && empty(bounds)) return undefined;
+      const units = boxUnits ? unitsOf(bounds as Bounds) : IDENTITY;
+      const at = (key: string, fallback: string, axis: "x" | "y" | "r"): number =>
+        boxUnits ? fraction(a[key] ?? fallback, 0) : length(a[key] ?? fallback, 0, axis);
+      let coords: number[];
+      if (kind === "linear") {
+        coords = [
+          at("x1", "0%", "x"),
+          at("y1", "0%", "y"),
+          at("x2", "100%", "x"),
+          at("y2", "0%", "y"),
+        ];
+        if (coords[0] === coords[2] && coords[1] === coords[3]) {
+          return { color: last.color, opacity: last.opacity };
+        }
+      } else {
+        const cx = at("cx", "50%", "x");
+        const cy = at("cy", "50%", "y");
+        const r = at("r", "50%", "r");
+        if (!(r > 0)) return { color: last.color, opacity: last.opacity };
+        const fx = a.fx !== undefined ? at("fx", "50%", "x") : cx;
+        const fy = a.fy !== undefined ? at("fy", "50%", "y") : cy;
+        coords = [fx, fy, Math.min(Math.max(0, at("fr", "0%", "r")), r), cx, cy, r];
+      }
+      const spread =
+        a.spreadMethod === "reflect" || a.spreadMethod === "repeat" ? a.spreadMethod : "pad";
+      return {
+        gradient: {
+          kind,
+          coords,
+          matrix: multiply(multiply(local, units), parseTransform(a.gradientTransform)),
+          stops,
+          spread,
+        },
+      };
+    };
+
+    /** The shapes of a clip path, placed in the artwork, with their fill rules. */
+    const clipShapes = (
+      clip: Element,
+      local: Matrix,
+      bounds: Bounds | undefined,
+      depth: number,
+    ): { commands: PathCommand[]; evenOdd: boolean }[] | undefined => {
+      const ca = styleOf(clip);
+      const boxUnits = ca.clipPathUnits === "objectBoundingBox";
+      if (boxUnits && empty(bounds)) return [];
+      let base = multiply(local, parseTransform(ca.transform));
+      if (boxUnits) base = multiply(base, unitsOf(bounds as Bounds));
+      const inherited = ca["clip-rule"] === "evenodd";
+      const shapes: { commands: PathCommand[]; evenOdd: boolean }[] = [];
+      const add = (element: Element, matrix: Matrix, rule: boolean, level: number): void => {
+        if (level > 32) return;
+        const a = styleOf(element);
+        if (a.display === "none" || a.visibility === "hidden") return;
+        const evenOdd = a["clip-rule"] !== undefined ? a["clip-rule"] === "evenodd" : rule;
+        const placed = multiply(matrix, parseTransform(a.transform));
+        if (a["clip-path"] !== undefined && a["clip-path"] !== "none") {
+          drop(`clip-path on ${describe(element)} inside ${describe(clip)}`);
+        }
+        if (element.name === "use") {
+          const reference = ids.get((a.href ?? a["xlink:href"] ?? "").replace(/^#/, ""));
+          if (reference)
+            add(
+              reference,
+              multiply(placed, [1, 0, 0, 1, number(a.x), number(a.y)]),
+              evenOdd,
+              level + 1,
+            );
+          return;
+        }
+        if (UNSUPPORTED.has(element.name)) {
+          drop(`${describe(element)} in ${describe(clip)}`);
+          return;
+        }
+        if (!SHAPES.has(element.name)) return;
+        const commands = transformPath(shapePath(element), placed);
+        if (commands.length > 0) shapes.push({ commands, evenOdd });
+      };
+      for (const child of clip.children) add(child, base, inherited, depth + 1);
+      return shapes;
+    };
 
     const draw = (
       element: Element,
@@ -533,26 +823,20 @@ export function parseSvg(source: string | Uint8Array): ParsedSvg {
       matrix: Matrix,
       into: DisplayItem[],
       depth: number,
+      plain: boolean,
     ): void => {
       if (depth > 32) return;
       const name = element.name;
-      if (
-        name === "defs" ||
-        name === "symbol" ||
-        name === "clipPath" ||
-        name === "mask" ||
-        name === "metadata" ||
-        name === "title" ||
-        name === "desc" ||
-        name === "style"
-      )
+      if (NOT_DRAWN.has(name)) return;
+      if (name === "style") {
+        drop("a <style> sheet (its rules are not read)");
         return;
-      // The style attribute overrides presentation attributes.
-      const a: Record<string, string> = { ...element.attributes };
-      for (const declaration of (element.attributes.style ?? "").split(";")) {
-        const colon = declaration.indexOf(":");
-        if (colon > 0) a[declaration.slice(0, colon).trim()] = declaration.slice(colon + 1).trim();
       }
+      if (UNSUPPORTED.has(name)) {
+        drop(describe(element));
+        return;
+      }
+      const a = styleOf(element);
       if (a.display === "none" || a.visibility === "hidden") return;
 
       const state: DrawState = { ...inherited };
@@ -571,6 +855,8 @@ export function parseSvg(source: string | Uint8Array): ParsedSvg {
         a["stroke-linejoin"] === "bevel"
       )
         state.join = a["stroke-linejoin"];
+      if (a["stroke-miterlimit"] !== undefined)
+        state.miterLimit = Math.max(1, number(a["stroke-miterlimit"], 4));
       if (a["stroke-dasharray"] !== undefined) {
         const dash = a["stroke-dasharray"]
           .split(/[\s,]+/)
@@ -583,91 +869,251 @@ export function parseSvg(source: string | Uint8Array): ParsedSvg {
       }
       if (a["fill-rule"] !== undefined) state.evenOdd = a["fill-rule"] === "evenodd";
       if (a["fill-opacity"] !== undefined)
-        state.fillOpacity = Math.min(1, Math.max(0, number(a["fill-opacity"], 1)));
+        state.fillOpacity = clamp01(number(a["fill-opacity"], 1));
       if (a["stroke-opacity"] !== undefined)
-        state.strokeOpacity = Math.min(1, Math.max(0, number(a["stroke-opacity"], 1)));
+        state.strokeOpacity = clamp01(number(a["stroke-opacity"], 1));
+      if (a.filter !== undefined && a.filter !== "none") drop(`filter on ${describe(element)}`);
+      for (const marker of ["marker-start", "marker-mid", "marker-end", "marker"]) {
+        if (a[marker] !== undefined && a[marker] !== "none") {
+          drop(`markers on ${describe(element)}`);
+          break;
+        }
+      }
 
       let local = multiply(matrix, parseTransform(a.transform));
-      // Opacity applies to the element as a whole, so it gets a group of its own.
-      const opacity = a.opacity !== undefined ? Math.min(1, Math.max(0, number(a.opacity, 1))) : 1;
       let target = into;
+
+      // Clipped, then masked, then faded: each wraps what the element draws.
+      const reference = (value: string | undefined): Element | undefined | null => {
+        if (value === undefined || value.trim() === "none") return undefined;
+        const match = /^url\(\s*['"]?#([^'")\s]+)['"]?\s*\)$/.exec(value.trim());
+        return match ? (ids.get(match[1] as string) ?? null) : null;
+      };
+      const clip = reference(a["clip-path"]);
+      const mask = reference(a.mask);
+      let bounds: Bounds | undefined;
+      const needsBox = clip !== undefined || mask !== undefined;
+      if (needsBox) bounds = boxOf(element, IDENTITY, depth);
+      if (clip === null) drop(`clip-path "${a["clip-path"]}" on ${describe(element)}`);
+      else if (clip && clip.name === "clipPath") {
+        const shapes = clipShapes(clip, local, bounds, depth);
+        if (!shapes || shapes.length === 0) return;
+        // A clip path on the clip path cuts it down further.
+        const outer = reference(styleOf(clip)["clip-path"]);
+        if (outer?.name === "clipPath") {
+          const more = clipShapes(outer, local, bounds, depth);
+          if (!more || more.length === 0) return;
+          if (more.length === 1) {
+            const only = more[0] as (typeof more)[number];
+            const items: DisplayItem[] = [];
+            target.push({
+              type: "clip",
+              commands: only.commands,
+              ...(only.evenOdd ? { evenOdd: true } : {}),
+              items,
+            });
+            target = items;
+          } else drop(`a clip path of several shapes on ${describe(clip)}`);
+        }
+        if (shapes.length === 1) {
+          const only = shapes[0] as (typeof shapes)[number];
+          const items: DisplayItem[] = [];
+          target.push({
+            type: "clip",
+            commands: only.commands,
+            ...(only.evenOdd ? { evenOdd: true } : {}),
+            items,
+          });
+          target = items;
+        } else {
+          // Several shapes clip to all of them together: a solid mask of their union.
+          let region: Bounds | undefined;
+          for (const shape of shapes) region = union(region, pathBounds(shape.commands));
+          if (!region) return;
+          const items: DisplayItem[] = [];
+          target.push({
+            type: "mask",
+            mode: "alpha",
+            region: [...region] as [number, number, number, number],
+            mask: shapes.map((shape) => ({
+              type: "path",
+              commands: shape.commands,
+              fill: gray(0),
+              ...(shape.evenOdd ? { evenOdd: true } : {}),
+            })),
+            items,
+          });
+          target = items;
+        }
+      } else if (clip) drop(`clip-path pointing at ${describe(clip)}`);
+
+      if (mask === null) drop(`mask "${a.mask}" on ${describe(element)}`);
+      else if (mask && mask.name === "mask") {
+        const ma = styleOf(mask);
+        const boxUnits = ma.maskUnits !== "userSpaceOnUse";
+        const contentBox = ma.maskContentUnits === "objectBoundingBox";
+        if ((boxUnits || contentBox) && empty(bounds)) return;
+        const b = bounds ?? [0, 0, 0, 0];
+        const w = b[2] - b[0];
+        const h = b[3] - b[1];
+        const region: Bounds = boxUnits
+          ? [
+              b[0] + fraction(ma.x, -0.1) * w,
+              b[1] + fraction(ma.y, -0.1) * h,
+              b[0] + fraction(ma.x, -0.1) * w + fraction(ma.width, 1.2) * w,
+              b[1] + fraction(ma.y, -0.1) * h + fraction(ma.height, 1.2) * h,
+            ]
+          : [
+              length(ma.x, -0.1 * width, "x"),
+              length(ma.y, -0.1 * height, "y"),
+              length(ma.x, -0.1 * width, "x") + length(ma.width, 1.2 * width, "x"),
+              length(ma.y, -0.1 * height, "y") + length(ma.height, 1.2 * height, "y"),
+            ];
+        if (!(region[2] > region[0] && region[3] > region[1])) return;
+        const placed = transformBounds(region, local);
+        const content: DisplayItem[] = [];
+        const contentMatrix = contentBox ? multiply(local, unitsOf(b)) : local;
+        // A mask is drawn in its own colours whatever the artwork's: it says what shows.
+        const maskState = drawStateOf(mask, INITIAL);
+        for (const child of mask.children)
+          draw(child, maskState, contentMatrix, content, depth + 1, false);
+        const items: DisplayItem[] = [];
+        target.push({
+          type: "mask",
+          mode: ma["mask-type"] === "alpha" ? "alpha" : "luminance",
+          region: [...placed] as [number, number, number, number],
+          mask: content,
+          items,
+        });
+        target = items;
+      } else if (mask) drop(`mask pointing at ${describe(mask)}`);
+
+      // Opacity applies to the element as a whole: drawn first, then faded as one picture.
+      const opacity = a.opacity !== undefined ? clamp01(number(a.opacity, 1)) : 1;
+      if (opacity <= 0) {
+        // Nothing shows; the clip or mask made for it is empty.
+        return;
+      }
       if (opacity < 1) {
         const group: DisplayItem[] = [];
-        into.push({ type: "group", opacity, items: group });
+        target.push({ type: "group", opacity, isolated: true, items: group });
         target = group;
       }
 
-      if (name === "g" || name === "svg" || name === "a" || name === "switch") {
-        for (const child of element.children) draw(child, state, local, target, depth + 1);
+      if (CONTAINERS.has(name)) {
+        for (const child of element.children) draw(child, state, local, target, depth + 1, plain);
         return;
       }
       if (name === "use") {
-        const reference = ids.get((a.href ?? a["xlink:href"] ?? "").replace(/^#/, ""));
-        if (reference) {
+        const used = ids.get((a.href ?? a["xlink:href"] ?? "").replace(/^#/, ""));
+        if (used) {
           local = multiply(local, [1, 0, 0, 1, number(a.x), number(a.y)]);
-          if (reference.name === "symbol")
-            for (const child of reference.children) draw(child, state, local, target, depth + 1);
-          else draw(reference, state, local, target, depth + 1);
+          if (used.name === "symbol")
+            for (const child of used.children) draw(child, state, local, target, depth + 1, plain);
+          else draw(used, state, local, target, depth + 1, plain);
         }
         return;
       }
+      if (!SHAPES.has(name)) return;
 
       const path = shapePath(element);
       if (path.length === 0) return;
       const commands = transformPath(path, local);
-      const fill = resolve(state.fill);
-      const strokeColor = state.strokeWidth > 0 ? resolve(state.stroke) : undefined;
+      const own = pathBounds(path);
+      const fill = resolve(state.fill, state.fillOpacity, own, local, plain);
+      const strokePaint =
+        state.strokeWidth > 0
+          ? resolve(state.stroke, state.strokeOpacity, own, local, plain)
+          : undefined;
       // A stroke is scaled with the drawing; under an uneven scale, by the geometric mean.
       const scale = Math.sqrt(Math.abs(local[0] * local[3] - local[1] * local[2]));
-      const stroke: StrokeStyle | undefined = strokeColor
-        ? {
-            color: strokeColor,
-            width: state.strokeWidth * scale,
-            ...(state.cap ? { cap: state.cap } : {}),
-            ...(state.join ? { join: state.join } : {}),
-            ...(state.dash ? { dash: state.dash.map((value) => value * scale) } : {}),
-          }
-        : undefined;
+      const miter = (state.join ?? "miter") === "miter" ? { miterLimit: state.miterLimit } : {};
+      const strokeStyle = (color: Color, gradient?: Gradient): StrokeStyle => ({
+        color,
+        ...(gradient ? { gradient } : {}),
+        width: state.strokeWidth * scale,
+        ...(state.cap ? { cap: state.cap } : {}),
+        ...(state.join ? { join: state.join } : {}),
+        ...miter,
+        ...(state.dash ? { dash: state.dash.map((value) => value * scale) } : {}),
+      });
+      const rule = state.evenOdd ? { evenOdd: true } : {};
       const paint = (opacityOf: number, item: DisplayItem): void => {
         if (opacityOf < 1) target.push({ type: "group", opacity: opacityOf, items: [item] });
         else target.push(item);
       };
-      if (fill && stroke && state.fillOpacity === 1 && state.strokeOpacity === 1) {
+      if (
+        fill &&
+        "color" in fill &&
+        fill.opacity === 1 &&
+        strokePaint &&
+        "color" in strokePaint &&
+        strokePaint.opacity === 1
+      ) {
         target.push({
           type: "path",
           commands,
-          fill,
-          stroke,
-          ...(state.evenOdd ? { evenOdd: true } : {}),
+          fill: fill.color,
+          stroke: strokeStyle(strokePaint.color),
+          ...rule,
         });
         return;
       }
-      if (fill && state.fillOpacity > 0) {
-        paint(state.fillOpacity, {
-          type: "path",
-          commands,
-          fill,
-          ...(state.evenOdd ? { evenOdd: true } : {}),
-        });
+      if (fill) {
+        if ("gradient" in fill)
+          target.push({ type: "path", commands, gradient: fill.gradient, ...rule });
+        else paint(fill.opacity, { type: "path", commands, fill: fill.color, ...rule });
       }
-      if (stroke && state.strokeOpacity > 0)
-        paint(state.strokeOpacity, { type: "path", commands, stroke });
+      if (strokePaint) {
+        if ("gradient" in strokePaint) {
+          const stops = strokePaint.gradient.stops;
+          const fallback = (stops.at(-1) as GradientStop).color;
+          target.push({
+            type: "path",
+            commands,
+            stroke: strokeStyle(fallback, strokePaint.gradient),
+          });
+        } else
+          paint(strokePaint.opacity, {
+            type: "path",
+            commands,
+            stroke: strokeStyle(strokePaint.color),
+          });
+      }
     };
 
+    /** The draw state below an element, from its own presentation attributes. */
+    function drawStateOf(element: Element, below: DrawState): DrawState {
+      const a = styleOf(element);
+      const state = { ...below };
+      if (a.fill !== undefined) state.fill = parsePaint(a.fill) ?? gray(0);
+      if (a.stroke !== undefined) state.stroke = parsePaint(a.stroke) ?? "none";
+      if (a["fill-opacity"] !== undefined)
+        state.fillOpacity = clamp01(number(a["fill-opacity"], 1));
+      return state;
+    }
+
     const items: DisplayItem[] = [];
-    const initial: DrawState = {
-      fill: gray(0),
-      stroke: "none",
-      strokeWidth: 1,
-      cap: undefined,
-      join: undefined,
-      dash: undefined,
-      evenOdd: false,
-      fillOpacity: 1,
-      strokeOpacity: 1,
-    };
-    draw(svg, initial, [1, 0, 0, 1, -minX, -minY], items, 0);
+    draw(svg, INITIAL, [1, 0, 0, 1, -minX, -minY], items, 0, monochrome);
     return items;
+  };
+
+  const byColor = new Map<string, readonly DisplayItem[]>();
+  const result: ParsedSvg = {
+    width,
+    height,
+    items(currentColor, monochrome = false) {
+      const colorKey = JSON.stringify(currentColor) + (monochrome ? "!" : "");
+      let made = byColor.get(colorKey);
+      if (!made) {
+        made = itemsFor(currentColor, monochrome);
+        byColor.set(colorKey, made);
+      }
+      return made;
+    },
+    get dropped() {
+      return [...dropped];
+    },
   };
   if (parsed.size >= 64) parsed.clear();
   parsed.set(text, result);

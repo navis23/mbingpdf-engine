@@ -32,7 +32,7 @@ import type { Child, DocumentProps, LayoutNode, PageInfo, PageProps } from "./ty
 
 export interface LayoutWarning {
   /** What kind of problem this is. */
-  readonly code: "missing-glyph" | "low-resolution-image" | "missing-alt-text";
+  readonly code: "missing-glyph" | "low-resolution-image" | "missing-alt-text" | "unsupported-svg";
   readonly message: string;
   /** Where in the document the problem was first met: `Document > Page[0] > Text[2]`. */
   readonly path?: string;
@@ -412,7 +412,13 @@ function layoutPass(
     if (minDpi === undefined) return;
     const visit = (list: readonly DisplayItem[], pageNumber: number): void => {
       for (const item of list) {
-        if (item.type === "group" || item.type === "tagged") visit(item.items, pageNumber);
+        if (
+          item.type === "group" ||
+          item.type === "tagged" ||
+          item.type === "clip" ||
+          item.type === "mask"
+        )
+          visit(item.items, pageNumber);
         else if (item.type === "image" && !reported.has(item.image)) {
           const size = orientedSize(item.image);
           const dpi = Math.min((size.width * 72) / item.width, (size.height * 72) / item.height);
@@ -436,7 +442,12 @@ function layoutPass(
     if (maxDpi === undefined || !(maxDpi > 0)) return list;
     let changed = false;
     const out = list.map((item): DisplayItem => {
-      if (item.type === "group" || item.type === "tagged") {
+      if (
+        item.type === "group" ||
+        item.type === "tagged" ||
+        item.type === "clip" ||
+        item.type === "mask"
+      ) {
         const items = fitResolution(item.items);
         if (items === item.items) return item;
         changed = true;
@@ -474,7 +485,13 @@ function layoutPass(
   const headings: TocEntry[] = [];
   const collectHeadings = (list: readonly DisplayItem[], pageNumber: number): void => {
     for (const item of list) {
-      if (item.type === "group" || item.type === "tagged") collectHeadings(item.items, pageNumber);
+      if (
+        item.type === "group" ||
+        item.type === "tagged" ||
+        item.type === "clip" ||
+        item.type === "mask"
+      )
+        collectHeadings(item.items, pageNumber);
       else if (item.type === "heading") {
         headings.push({ title: item.title, level: item.level, id: item.id, page: pageNumber });
       }
@@ -514,6 +531,23 @@ function layoutPass(
         "Give it an `alt`, or mark it `decorative`.",
       path: sink.missingAlt,
     });
+  }
+
+  if (sink.svgDropped) {
+    // One warning for each piece of artwork, naming everything it lost.
+    const byPlace = new Map<string, string[]>();
+    for (const [what, where] of sink.svgDropped) {
+      const list = byPlace.get(where) ?? [];
+      list.push(what);
+      byPlace.set(where, list);
+    }
+    for (const [where, list] of byPlace) {
+      warnings.push({
+        code: "unsupported-svg",
+        message: `SVG artwork uses what mbingpdf does not draw, so it will look different from a browser: ${list.join(", ")}.`,
+        path: where,
+      });
+    }
   }
 
   return { pages, warnings, usesToc: sink.usesToc, headings };

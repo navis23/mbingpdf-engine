@@ -5,6 +5,7 @@ import type { PositionedGlyph } from "./glyph-run.ts";
 import { orientationMatrix, type PdfImage } from "./image.ts";
 import { type PdfDict, PdfName, type PdfRef } from "./objects.ts";
 import { formatNumber, writeObject } from "./serialize.ts";
+import type { PdfGraphicsState, PdfPattern, PdfShading } from "./shading.ts";
 import type { StandardFont } from "./standard-font.ts";
 
 export type FillRule = "nonzero" | "evenodd";
@@ -43,6 +44,12 @@ export interface ContentResources {
   form(form: FormResource): string;
   /** Told whenever a plain RGB or CMYK colour is set, for documents that must tie it to a profile. */
   deviceColor?(space: "rgb" | "cmyk"): void;
+  /** Registers a shading with the page and returns its resource name. */
+  shading?(shading: PdfShading): string;
+  /** Registers a shading pattern with the page and returns its resource name. */
+  pattern?(pattern: PdfPattern): string;
+  /** Registers a graphics state (a soft mask, say) with the page and returns its resource name. */
+  graphicsState?(state: PdfGraphicsState): string;
 }
 
 /** A drawing kept as an object of its own in the file, to be placed any number of times. */
@@ -208,9 +215,33 @@ export class ContentStream {
     return this.graphicsState(this.#resources.opacity(fill, stroke));
   }
 
-  /** Applies a named graphics state from the page's `ExtGState` resources (`gs`). */
-  graphicsState(resourceName: string): this {
-    return this.#op("gs", this.#name(resourceName));
+  /**
+   * Applies a graphics state (`gs`): one made by the document, such as a soft mask from
+   * `PdfDocument.createSoftMask`, or one already named in the page's `ExtGState` resources.
+   */
+  graphicsState(state: string | PdfGraphicsState): this {
+    if (typeof state === "string") return this.#op("gs", this.#name(state));
+    return this.#op("gs", this.#name(this.#need("graphicsState", "A graphics state")(state)));
+  }
+
+  /**
+   * Paints a shading over the whole clipping region (`sh`), in the current coordinates. Clip
+   * to a shape first to fill only the shape.
+   */
+  shading(shading: PdfShading): this {
+    this.#noText("shading()");
+    this.#deviceSpace(shading.space);
+    return this.#op("sh", this.#name(this.#need("shading", "A shading")(shading)));
+  }
+
+  /** Fills with a shading pattern from here on, in place of a colour. */
+  fillPattern(pattern: PdfPattern): this {
+    return this.#pattern(pattern, false);
+  }
+
+  /** Strokes with a shading pattern from here on, in place of a colour. */
+  strokePattern(pattern: PdfPattern): this {
+    return this.#pattern(pattern, true);
   }
 
   // ----- colour -----
@@ -499,6 +530,29 @@ export class ContentStream {
         return this.#op(stroking ? "SCN" : "scn", n(color.tint));
       }
     }
+  }
+
+  #pattern(pattern: PdfPattern, stroking: boolean): this {
+    const name = this.#name(this.#need("pattern", "A pattern")(pattern));
+    this.#deviceSpace(pattern.shading.space);
+    this.#op(stroking ? "CS" : "cs", "/Pattern");
+    return this.#op(stroking ? "SCN" : "scn", name);
+  }
+
+  #deviceSpace(space: PdfShading["space"]): void {
+    if (space === "rgb" || space === "cmyk") this.#resources?.deviceColor?.(space);
+    // A spot ink falls back on CMYK.
+    else if (space === "spot") this.#resources?.deviceColor?.("cmyk");
+  }
+
+  /** The resource hook for something, or a clear error when this stream has none. */
+  #need<K extends "shading" | "pattern" | "graphicsState">(
+    key: K,
+    what: string,
+  ): NonNullable<ContentResources[K]> {
+    const hook = this.#resources?.[key];
+    if (!hook) throw new Error(`${what} needs a content stream that belongs to a page or form`);
+    return hook.bind(this.#resources) as NonNullable<ContentResources[K]>;
   }
 
   get #state(): TextState {

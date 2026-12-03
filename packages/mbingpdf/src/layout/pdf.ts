@@ -1,22 +1,28 @@
 /** The PDF backend: writes a display list to a page of a PDF document. */
 import {
   type AnyFont,
+  type Color,
   type ContentStream,
   cmyk,
+  gray,
   type LinkOptions,
   PdfDict,
   type PdfDocument,
   type PdfForm,
   type PdfPage,
+  type PdfShading,
   PdfString,
   type PdfStructElement,
 } from "../core/index.ts";
+import { apply, type Bounds, invert, paintedBounds, pathBounds } from "./bounds.ts";
 import type {
   DisplayItem,
   DisplayPage,
   FieldItem,
+  Gradient,
   PathCommand,
   SharedItem,
+  StrokeStyle,
   StructureTag,
 } from "./display.ts";
 
@@ -141,6 +147,235 @@ function tracePath(content: ContentStream, commands: readonly PathCommand[]): vo
   }
 }
 
+function strokeStyle(content: ContentStream, stroke: StrokeStyle): void {
+  content.lineWidth(stroke.width);
+  if (stroke.dash) content.dash(stroke.dash);
+  if (stroke.cap) content.lineCap(stroke.cap);
+  if (stroke.join) content.lineJoin(stroke.join);
+  if (stroke.miterLimit !== undefined) content.miterLimit(Math.max(1, stroke.miterLimit));
+}
+
+/** Most periods a repeated or mirrored gradient is written out for. */
+const MAX_PERIODS = 256;
+
+/**
+ * Where along a gradient (0 at the first stop, 1 at the last) the corners of `bounds` lie:
+ * how much of a repeated gradient has to be written out to cover them.
+ */
+function reach(gradient: Gradient, bounds: Bounds): [number, number] | undefined {
+  const inverse = invert(gradient.matrix);
+  if (!inverse) return undefined;
+  const corners = [
+    apply(inverse, bounds[0], bounds[1]),
+    apply(inverse, bounds[2], bounds[1]),
+    apply(inverse, bounds[0], bounds[3]),
+    apply(inverse, bounds[2], bounds[3]),
+  ];
+  const c = gradient.coords as number[];
+  const ts: number[] = [];
+  if (gradient.kind === "linear") {
+    const [x1, y1, x2, y2] = c as [number, number, number, number];
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const length = dx * dx + dy * dy;
+    for (const [x, y] of corners) ts.push(((x - x1) * dx + (y - y1) * dy) / length);
+  } else {
+    // The circle through a point: |p - f - t·Δc| = fr + t·Δr, solved for the largest t.
+    const [fx, fy, fr, cx, cy, r] = c as [number, number, number, number, number, number];
+    const dcx = cx - fx;
+    const dcy = cy - fy;
+    const dr = r - fr;
+    const a = dcx * dcx + dcy * dcy - dr * dr;
+    ts.push(0);
+    for (const [x, y] of corners) {
+      const qx = x - fx;
+      const qy = y - fy;
+      const b = -2 * (qx * dcx + qy * dcy + fr * dr);
+      const k = qx * qx + qy * qy - fr * fr;
+      const roots =
+        Math.abs(a) < 1e-9
+          ? Math.abs(b) > 1e-12
+            ? [-k / b]
+            : []
+          : b * b - 4 * a * k >= 0
+            ? [
+                (-b + Math.sqrt(b * b - 4 * a * k)) / (2 * a),
+                (-b - Math.sqrt(b * b - 4 * a * k)) / (2 * a),
+              ]
+            : [];
+      const valid = roots.filter((t) => fr + t * dr >= 0);
+      if (valid.length > 0) ts.push(Math.max(...valid));
+    }
+  }
+  if (!ts.every(Number.isFinite)) return undefined;
+  return [Math.min(...ts), Math.max(...ts)];
+}
+
+/**
+ * The shading of a gradient, in the gradient's own space: its colours, or with `alpha` its
+ * opacities as grays. A repeated or mirrored gradient is written out over as many periods as
+ * `bounds` (in the item's space) needs.
+ */
+function shadingFor(
+  document: PdfDocument,
+  gradient: Gradient,
+  bounds: Bounds,
+  alpha: boolean,
+): PdfShading {
+  const [c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0] = gradient.coords;
+  const colorOf = (stop: Gradient["stops"][number]): Color =>
+    alpha ? gray(stop.opacity) : stop.color;
+  let from = 0;
+  let to = 1;
+  if (gradient.spread !== "pad") {
+    const span = reach(gradient, bounds);
+    if (span) {
+      from = gradient.kind === "radial" ? 0 : Math.floor(span[0]);
+      to = Math.max(from + 1, Math.ceil(span[1]));
+      if (to - from > MAX_PERIODS) {
+        const middle = Math.floor((from + to) / 2);
+        from = gradient.kind === "radial" ? 0 : middle - MAX_PERIODS / 2;
+        to = from + MAX_PERIODS;
+      }
+    }
+  }
+  const stops: { offset: number; color: Color }[] = [];
+  for (let period = from; period < to; period++) {
+    const mirrored = gradient.spread === "reflect" && Math.abs(period % 2) === 1;
+    const run = mirrored ? [...gradient.stops].reverse() : gradient.stops;
+    for (const stop of run) {
+      stops.push({
+        offset: period + (mirrored ? 1 - stop.offset : stop.offset),
+        color: colorOf(stop),
+      });
+    }
+  }
+  const at = (t: number): number[] =>
+    gradient.kind === "linear"
+      ? [c0 + (c2 - c0) * t, c1 + (c3 - c1) * t]
+      : [c0 + (c3 - c0) * t, c1 + (c4 - c1) * t, c2 + (c5 - c2) * t];
+  return document.createShading({
+    kind: gradient.kind === "linear" ? "axial" : "radial",
+    coords: [...at(from), ...at(to)] as number[],
+    stops,
+    domain: [from, to],
+  });
+}
+
+const sees = (gradient: Gradient): boolean => gradient.stops.some((stop) => stop.opacity < 1);
+
+/**
+ * Applies a soft mask that fades what follows by the gradient's opacities, over `bounds`
+ * (in the current space).
+ */
+function fadeBy(
+  document: PdfDocument,
+  content: ContentStream,
+  gradient: Gradient,
+  bounds: Bounds,
+): void {
+  const mask = document.createForm([...bounds] as [number, number, number, number], {
+    group: { colorSpace: "gray" },
+  });
+  const [a, b, c, d, e, f] = gradient.matrix;
+  mask.content.transform(a, b, c, d, e, f).shading(shadingFor(document, gradient, bounds, true));
+  mask.end();
+  content.graphicsState(document.createSoftMask(mask, "luminosity"));
+}
+
+/** Room for a form around what it draws: a box of no size cannot be written. */
+function roomFor(bounds: Bounds): [number, number, number, number] {
+  const pad = 1;
+  return [bounds[0] - pad, bounds[1] - pad, bounds[2] + pad, bounds[3] + pad];
+}
+
+function fillGradient(
+  document: PdfDocument,
+  content: ContentStream,
+  commands: readonly PathCommand[],
+  evenOdd: boolean,
+  gradient: Gradient,
+): void {
+  const bounds = pathBounds(commands);
+  if (!bounds) return;
+  content.save();
+  if (sees(gradient)) fadeBy(document, content, gradient, roomFor(bounds));
+  tracePath(content, commands);
+  content.clip(evenOdd ? "evenodd" : "nonzero");
+  const [a, b, c, d, e, f] = gradient.matrix;
+  content.transform(a, b, c, d, e, f).shading(shadingFor(document, gradient, bounds, false));
+  content.restore();
+}
+
+/**
+ * A stroke painted with a gradient. A shading pattern lies in the space of the page or form
+ * that uses it, whatever the transformation where it is used; so the stroke is drawn in a form
+ * of its own, whose space is the space here.
+ */
+function strokeGradient(
+  document: PdfDocument,
+  content: ContentStream,
+  commands: readonly PathCommand[],
+  stroke: StrokeStyle & { gradient: Gradient },
+): void {
+  const bounds = paintedBounds([{ type: "path", commands, stroke }]);
+  if (!bounds) return;
+  const room = roomFor(bounds);
+  const form = document.createForm(room);
+  const pattern = document.createPattern(
+    shadingFor(document, stroke.gradient, room, false),
+    stroke.gradient.matrix as [number, number, number, number, number, number],
+  );
+  form.content.strokePattern(pattern);
+  strokeStyle(form.content, stroke);
+  tracePath(form.content, commands);
+  form.content.stroke();
+  form.end();
+  content.save();
+  if (sees(stroke.gradient)) fadeBy(document, content, stroke.gradient, room);
+  content.form(form).restore();
+}
+
+/**
+ * Items drawn into a transparency group of their own, to be placed as one picture: with an
+ * opacity, or through a mask. Undefined when they paint nothing.
+ */
+function groupForm(
+  document: PdfDocument,
+  items: readonly DisplayItem[],
+  hooks: Hooks,
+  limit?: Bounds,
+): PdfForm | undefined {
+  let bounds = paintedBounds(items);
+  if (bounds && limit) {
+    bounds = [
+      Math.max(bounds[0], limit[0]),
+      Math.max(bounds[1], limit[1]),
+      Math.min(bounds[2], limit[2]),
+      Math.min(bounds[3], limit[3]),
+    ];
+    if (bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) return undefined;
+  }
+  if (!bounds) return undefined;
+  const form = document.createForm(roomFor(bounds), { group: {} });
+  drawItems(document, form.content, items, hooks, undefined);
+  form.end();
+  return form;
+}
+
+/**
+ * Whether items fade differently together than one by one: more than one thing is painted,
+ * so one may lie over another. A single shape with only a fill or only a stroke does not.
+ */
+function overlaps(items: readonly DisplayItem[]): boolean {
+  if (items.length !== 1) return items.length > 1;
+  const only = items[0] as DisplayItem;
+  if (only.type === "path")
+    return (only.fill !== undefined || only.gradient !== undefined) && only.stroke !== undefined;
+  if (only.type === "group" && !only.rotate) return overlaps(only.items);
+  return only.type !== "text" && only.type !== "image";
+}
+
 function drawItems(
   document: PdfDocument,
   content: ContentStream,
@@ -158,11 +393,29 @@ function drawItems(
       case "path": {
         tagging?.marker.enter(shapes);
         const stroke = item.stroke;
+        if (item.gradient || stroke?.gradient) {
+          if (item.gradient) {
+            fillGradient(document, content, item.commands, item.evenOdd === true, item.gradient);
+          } else if (item.fill) {
+            tracePath(content, item.commands);
+            content.fillColor(item.fill).fill(item.evenOdd ? "evenodd" : "nonzero");
+          }
+          if (stroke?.gradient) {
+            strokeGradient(document, content, item.commands, {
+              ...stroke,
+              gradient: stroke.gradient,
+            });
+          } else if (stroke) {
+            content.save().strokeColor(stroke.color);
+            strokeStyle(content, stroke);
+            tracePath(content, item.commands);
+            content.stroke().restore();
+          }
+          break;
+        }
         if (stroke) {
-          content.save().strokeColor(stroke.color).lineWidth(stroke.width);
-          if (stroke.dash) content.dash(stroke.dash);
-          if (stroke.cap) content.lineCap(stroke.cap);
-          if (stroke.join) content.lineJoin(stroke.join);
+          content.save().strokeColor(stroke.color);
+          strokeStyle(content, stroke);
         }
         if (item.fill) content.fillColor(item.fill);
         tracePath(content, item.commands);
@@ -253,7 +506,51 @@ function drawItems(
       case "heading":
         hooks.heading(item);
         break;
+      case "clip": {
+        tagging?.marker.close();
+        content.save();
+        tracePath(content, item.commands);
+        content.clip(item.evenOdd ? "evenodd" : "nonzero");
+        drawItems(document, content, item.items, hooks, tagging);
+        tagging?.marker.close();
+        content.restore();
+        break;
+      }
+      case "mask": {
+        const region = item.region;
+        if (!(region[2] > region[0] && region[3] > region[1])) break;
+        const painted = groupForm(document, item.items, hooks, region);
+        if (!painted) break;
+        const mask = document.createForm([...region] as [number, number, number, number], {
+          group: item.mode === "luminance" ? { colorSpace: "rgb" } : {},
+        });
+        drawItems(document, mask.content, item.mask, NO_HOOKS, undefined);
+        mask.end();
+        tagging?.marker.enter(shapes);
+        content
+          .save()
+          .graphicsState(
+            document.createSoftMask(mask, item.mode === "luminance" ? "luminosity" : "alpha"),
+          )
+          .form(painted)
+          .restore();
+        break;
+      }
       case "group":
+        if (
+          item.isolated &&
+          item.opacity !== undefined &&
+          item.opacity < 1 &&
+          !item.rotate &&
+          overlaps(item.items)
+        ) {
+          // Put together first, then faded as one picture.
+          const painted = groupForm(document, item.items, hooks);
+          if (!painted) break;
+          tagging?.marker.enter(shapes);
+          content.save().opacity(item.opacity).form(painted).restore();
+          break;
+        }
         // A run of marked content may not straddle a change of graphics state.
         tagging?.marker.close();
         content.save();

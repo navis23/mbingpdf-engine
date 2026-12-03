@@ -6,7 +6,13 @@
 import type { Color, PdfImage } from "../core/index.ts";
 import { StandardFont } from "../core/index.ts";
 import type { OutlineCommand } from "../font/index.ts";
-import type { DisplayItem, DisplayPage, PathCommand } from "../layout/display.ts";
+import type {
+  DisplayItem,
+  DisplayPage,
+  Gradient,
+  PathCommand,
+  StrokeStyle,
+} from "../layout/display.ts";
 import { type DocumentLayout, layoutDocument } from "../layout/render.ts";
 import type { LayoutNode } from "../layout/types.ts";
 import type { TextFont } from "../text/index.ts";
@@ -106,6 +112,41 @@ class PageWriter {
   readonly #glyphs: Set<string> = new Set();
   readonly #shared: Map<readonly DisplayItem[], string> = new Map();
   #clips = 0;
+  #paints = 0;
+
+  /** A gradient defined in `<defs>`, as a paint. */
+  gradient(gradient: Gradient): string {
+    const id = `p${++this.#paints}`;
+    const c = gradient.coords.map(n);
+    const geometry =
+      gradient.kind === "linear"
+        ? `x1="${c[0]}" y1="${c[1]}" x2="${c[2]}" y2="${c[3]}"`
+        : `fx="${c[0]}" fy="${c[1]}" fr="${c[2]}" cx="${c[3]}" cy="${c[4]}" r="${c[5]}"`;
+    const [a, b, cc, d, e, f] = gradient.matrix;
+    const transform = `matrix(${[a, b, cc, d, e, f].map((value) => String(Number(value.toPrecision(9)))).join(" ")})`;
+    const spread = gradient.spread !== "pad" ? ` spreadMethod="${gradient.spread}"` : "";
+    let stops = "";
+    for (const stop of gradient.stops) {
+      const opacity = stop.opacity < 1 ? ` stop-opacity="${n(stop.opacity)}"` : "";
+      stops += `<stop offset="${n(stop.offset)}" stop-color="${css(stop.color)}"${opacity}/>`;
+    }
+    const tag = gradient.kind === "linear" ? "linearGradient" : "radialGradient";
+    this.defs.push(
+      `<${tag} id="${id}" gradientUnits="userSpaceOnUse" ${geometry} gradientTransform="${transform}"${spread}>${stops}</${tag}>`,
+    );
+    return `url(#${id})`;
+  }
+
+  #stroke(stroke: StrokeStyle): string {
+    const paint = stroke.gradient ? this.gradient(stroke.gradient) : css(stroke.color);
+    let attributes = ` stroke="${paint}" stroke-width="${n(stroke.width)}"`;
+    if (stroke.dash?.length) attributes += ` stroke-dasharray="${stroke.dash.map(n).join(" ")}"`;
+    if (stroke.cap) attributes += ` stroke-linecap="${stroke.cap}"`;
+    if (stroke.join) attributes += ` stroke-linejoin="${stroke.join}"`;
+    if (stroke.miterLimit !== undefined)
+      attributes += ` stroke-miterlimit="${n(stroke.miterLimit)}"`;
+    return attributes;
+  }
 
   /** The id of a glyph's shape in `<defs>`, defining it on first use. */
   glyph(font: TextFont & OutlineFont, glyph: number): string {
@@ -127,16 +168,14 @@ class PageWriter {
     for (const item of items) {
       switch (item.type) {
         case "path": {
-          const fill = item.fill ? css(item.fill) : "none";
+          const fill = item.gradient
+            ? this.gradient(item.gradient)
+            : item.fill
+              ? css(item.fill)
+              : "none";
           let attributes = ` fill="${fill}"`;
           if (item.evenOdd) attributes += ' fill-rule="evenodd"';
-          if (item.stroke) {
-            attributes += ` stroke="${css(item.stroke.color)}" stroke-width="${n(item.stroke.width)}"`;
-            if (item.stroke.dash?.length)
-              attributes += ` stroke-dasharray="${item.stroke.dash.map(n).join(" ")}"`;
-            if (item.stroke.cap) attributes += ` stroke-linecap="${item.stroke.cap}"`;
-            if (item.stroke.join) attributes += ` stroke-linejoin="${item.stroke.join}"`;
-          }
+          if (item.stroke) attributes += this.#stroke(item.stroke);
           out += `<path d="${pathData(item.commands)}"${attributes}/>`;
           break;
         }
@@ -201,6 +240,26 @@ class PageWriter {
         case "tagged":
           out += this.items(item.items);
           break;
+        case "clip": {
+          const id = `c${++this.#clips}`;
+          const rule = item.evenOdd ? ' clip-rule="evenodd"' : "";
+          this.defs.push(
+            `<clipPath id="${id}"><path d="${pathData(item.commands)}"${rule}/></clipPath>`,
+          );
+          out += `<g clip-path="url(#${id})">${this.items(item.items)}</g>`;
+          break;
+        }
+        case "mask": {
+          const id = `m${++this.#clips}`;
+          const [x1, y1, x2, y2] = item.region;
+          const type = item.mode === "alpha" ? ' style="mask-type:alpha"' : "";
+          // Defined before its content is drawn: the mask's own defs land after it, which SVG allows.
+          const at = this.defs.push("") - 1;
+          this.defs[at] =
+            `<mask id="${id}" maskUnits="userSpaceOnUse" x="${n(x1)}" y="${n(y1)}" width="${n(x2 - x1)}" height="${n(y2 - y1)}"${type}>${this.items(item.mask)}</mask>`;
+          out += `<g mask="url(#${id})">${this.items(item.items)}</g>`;
+          break;
+        }
         case "field": {
           // A preview shows the field as the PDF opens: its value, or its mark when ticked.
           const field = item.field;
@@ -305,7 +364,13 @@ function pageText(items: readonly DisplayItem[]): string {
         // A picture is read as its description, on the line it sits on if text is beside it.
         if (out !== "" && !/\s$/.test(out)) out += " ";
         out += item.tag.alt;
-      } else if (item.type === "group" || item.type === "tagged") visit(item.items);
+      } else if (
+        item.type === "group" ||
+        item.type === "tagged" ||
+        item.type === "clip" ||
+        item.type === "mask"
+      )
+        visit(item.items);
       else if (item.type === "text") {
         if (baseline !== undefined && out !== "") {
           const separator = Math.abs(item.y - baseline) > 0.5 ? "\n" : " ";

@@ -96,6 +96,18 @@ function contentResources(
       set("XObject", form.name, form.ref);
       return form.name;
     },
+    shading: (shading) => {
+      set("Shading", shading.name, shading.ref);
+      return shading.name;
+    },
+    pattern: (pattern) => {
+      set("Pattern", pattern.name, pattern.ref);
+      return pattern.name;
+    },
+    graphicsState: (state) => {
+      set("ExtGState", state.name, state.ref);
+      return state.name;
+    },
   };
 }
 
@@ -105,6 +117,20 @@ function resourceDict(resources: Map<string, Map<string, PdfRef>>): PdfDict {
     dict.set(category, new PdfDict(Object.fromEntries(entries)));
   }
   return dict;
+}
+
+/** How a form's content is put together before it is placed: as a transparency group. */
+export interface FormGroup {
+  /**
+   * The colour space the group is blended in. A soft mask by luminosity needs one; leave it
+   * out to blend in the page's.
+   */
+  colorSpace?: "gray" | "rgb";
+  /**
+   * Draw the group on a clear background of its own, then lay the result down as one picture:
+   * what is drawn below shows through only where the group is clear. Default true.
+   */
+  isolated?: boolean;
 }
 
 /**
@@ -123,9 +149,12 @@ export class PdfForm implements FormResource {
   readonly #resources: Map<string, Map<string, PdfRef>> = new Map();
   #ended = false;
 
-  constructor(host: PageHost, name: string, bbox: Box) {
+  readonly #group: FormGroup | undefined;
+
+  constructor(host: PageHost, name: string, bbox: Box, group?: FormGroup) {
     checkBox(bbox, "bbox");
     this.#host = host;
+    this.#group = group;
     this.ref = host.writer.allocate();
     this.name = name;
     this.bbox = bbox;
@@ -139,7 +168,12 @@ export class PdfForm implements FormResource {
         entries.set(resourceName, ref);
       }),
     );
+    // A group blended in RGB is blended in sRGB where the document's standard asks for a
+    // profile behind every colour.
+    if (group?.colorSpace === "rgb") this.#groupSpace = host.defaultColorSpace("rgb")?.ref;
   }
+
+  #groupSpace: PdfRef | undefined;
 
   /** The form's drawing surface. */
   get content(): ContentStream {
@@ -164,6 +198,18 @@ export class PdfForm implements FormResource {
           Subtype: new PdfName("Form"),
           BBox: this.bbox,
           Resources: resourceDict(this.#resources),
+          Group: this.#group
+            ? new PdfDict({
+                Type: new PdfName("Group"),
+                S: new PdfName("Transparency"),
+                CS:
+                  this.#group.colorSpace === undefined
+                    ? undefined
+                    : (this.#groupSpace ??
+                      new PdfName(this.#group.colorSpace === "gray" ? "DeviceGray" : "DeviceRGB")),
+                I: this.#group.isolated !== false,
+              })
+            : undefined,
         }),
       ),
     );

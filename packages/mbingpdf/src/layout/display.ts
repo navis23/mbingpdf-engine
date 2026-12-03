@@ -5,6 +5,7 @@
  */
 import type { Color, PdfImage, PositionedGlyph, StructureRole } from "../core/index.ts";
 import type { TextFont } from "../text/index.ts";
+import type { Matrix } from "./bounds.ts";
 
 export type PathCommand =
   | readonly ["M", number, number]
@@ -14,12 +15,43 @@ export type PathCommand =
   | readonly ["R", number, number, number, number]
   | readonly ["Z"];
 
-export interface StrokeStyle {
+/** One colour of a gradient, at its place along it (0 to 1). */
+export interface GradientStop {
+  readonly offset: number;
   readonly color: Color;
+  /** 0 (clear) to 1 (solid). */
+  readonly opacity: number;
+}
+
+/**
+ * A smooth change of colour, as SVG and CSS draw it. Coordinates are in the gradient's own
+ * space, which `matrix` places in the item's.
+ */
+export interface Gradient {
+  readonly kind: "linear" | "radial";
+  /**
+   * Linear: `[x1, y1, x2, y2]`, from the first stop to the last. Radial: `[fx, fy, fr, cx, cy, r]`,
+   * from the focal circle (the first stop) to the outer circle (the last).
+   */
+  readonly coords: readonly number[];
+  readonly matrix: Matrix;
+  /** At least two, in order of their offsets. */
+  readonly stops: readonly GradientStop[];
+  /** What lies past the ends: the end colours carried on, the gradient mirrored, or repeated. */
+  readonly spread: "pad" | "reflect" | "repeat";
+}
+
+export interface StrokeStyle {
+  /** The stroke's colour; with a gradient, what to show where gradients are not drawn. */
+  readonly color: Color;
+  /** Paint the stroke with a gradient instead of its colour. */
+  readonly gradient?: Gradient;
   readonly width: number;
   readonly dash?: readonly number[];
   readonly cap?: "butt" | "round" | "square";
   readonly join?: "miter" | "round" | "bevel";
+  /** How far a mitred corner may stick out, as a multiple of the width. PDF's default is 10. */
+  readonly miterLimit?: number;
 }
 
 export type DisplayItem =
@@ -27,6 +59,8 @@ export type DisplayItem =
       readonly type: "path";
       readonly commands: readonly PathCommand[];
       readonly fill?: Color;
+      /** Fill with a gradient instead (`fill` is then left out). */
+      readonly gradient?: Gradient;
       /** Fill by the even-odd rule instead of non-zero winding (holes in overlapping shapes). */
       readonly evenOdd?: boolean;
       readonly stroke?: StrokeStyle;
@@ -99,9 +133,34 @@ export type DisplayItem =
       readonly opacity?: number;
       /** Clockwise rotation in degrees about `(cx, cy)`. */
       readonly rotate?: { readonly degrees: number; readonly cx: number; readonly cy: number };
+      /**
+       * Composite the items into one picture first and fade that, as SVG and CSS opacity do:
+       * where children overlap, the lower one does not show through. Without it, each item is
+       * faded on its own.
+       */
+      readonly isolated?: boolean;
       readonly items: readonly DisplayItem[];
     }
   | SharedItem
+  | {
+      /** Items drawn only inside a shape. */
+      readonly type: "clip";
+      readonly commands: readonly PathCommand[];
+      readonly evenOdd?: boolean;
+      readonly items: readonly DisplayItem[];
+    }
+  | {
+      /**
+       * Items seen through a mask: where the mask is white (`luminance`) or solid (`alpha`) they
+       * show, where it is black or clear they do not, and in between they are faded. Nothing
+       * shows outside `region`, `[x1, y1, x2, y2]`.
+       */
+      readonly type: "mask";
+      readonly mode: "luminance" | "alpha";
+      readonly region: readonly [number, number, number, number];
+      readonly mask: readonly DisplayItem[];
+      readonly items: readonly DisplayItem[];
+    }
   | {
       /** Items that make up (part of) one element of the document's logical structure. */
       readonly type: "tagged";

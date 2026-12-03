@@ -1,0 +1,5 @@
+---
+"mbingpdf": patch
+---
+
+SVG artwork draws gradients, clip paths and masks. `Svg` now reads linear and radial gradients (on fills and strokes; focal point, stop opacity, `gradientUnits`, `gradientTransform`, `href` and the `pad`, `reflect` and `repeat` spread methods), `clip-path` (on shapes and groups, nested, in user or box units, with `clip-rule`) and `mask` (luminance and alpha). All are drawn as vectors: shadings and soft masks, never an image; stop colours follow the same path as solid ones, so a CMYK print file stays CMYK. `opacity` on a group now fades the group as one picture, as browsers do, and strokes carry SVG's miter limit. What an `Svg` uses that is not drawn (text, images, patterns, filters, markers, `<style>` sheets) is named in a new `unsupported-svg` warning, an error under `strict`. A paint pointing at nothing now paints nothing, as in a browser, instead of black. In the core, `createShading`, `createPattern`, `createSoftMask` and transparency-group forms (`createForm(bbox, { group })`), with `content.shading()`, `fillPattern()` and `strokePattern()`.

@@ -139,6 +139,94 @@ const DRAWINGS: [string, string][] = [
       'viewBox="100 50 100 60"',
     ),
   ],
+  [
+    "linear gradients: box and user units, transforms, stop opacity, inherited stops",
+    svg(
+      '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#1d4e89"/><stop offset="0.6" stop-color="#7fb7e6"/><stop offset="1" stop-color="#fef3c7"/></linearGradient>' +
+        '<linearGradient id="user" gradientUnits="userSpaceOnUse" x1="110" y1="0" x2="190" y2="0">' +
+        '<stop offset="0%" stop-color="red"/><stop offset="50%" stop-color="red"/><stop offset="50%" stop-color="blue"/><stop offset="100%" stop-color="blue"/></linearGradient>' +
+        '<linearGradient id="turned" href="#sky" gradientTransform="rotate(45 0.5 0.5)"/>' +
+        '<linearGradient id="fade"><stop offset="0" stop-color="#e63946"/><stop offset="1" stop-color="#e63946" stop-opacity="0"/></linearGradient></defs>' +
+        '<rect x="10" y="10" width="90" height="50" fill="url(#sky)"/>' +
+        '<rect x="110" y="10" width="80" height="50" fill="url(#user)"/>' +
+        '<circle cx="45" cy="90" r="25" fill="url(#turned)"/>' +
+        '<rect x="20" y="70" width="40" height="40" fill="#264653"/>' +
+        '<rect x="90" y="70" width="100" height="40" fill="url(#fade)" transform="rotate(-8 140 90)"/>',
+    ),
+  ],
+  [
+    "radial gradients: focal point and the three spread methods",
+    svg(
+      '<defs><radialGradient id="sun" cx="0.5" cy="0.5" r="0.5" fx="0.3" fy="0.3">' +
+        '<stop offset="0" stop-color="#fff7ae"/><stop offset="1" stop-color="#e76f51"/></radialGradient>' +
+        '<radialGradient id="pad" r="0.2"><stop offset="0" stop-color="#2a9d8f"/><stop offset="1" stop-color="#e9c46a"/></radialGradient>' +
+        '<radialGradient id="reflect" href="#pad" spreadMethod="reflect"/>' +
+        '<radialGradient id="repeat" href="#pad" spreadMethod="repeat"/>' +
+        '<linearGradient id="bands" x2="0.25" spreadMethod="reflect"><stop offset="0" stop-color="#1d3557"/><stop offset="1" stop-color="#a8dadc"/></linearGradient></defs>' +
+        '<circle cx="35" cy="35" r="28" fill="url(#sun)"/>' +
+        '<rect x="70" y="8" width="55" height="55" fill="url(#pad)"/>' +
+        '<rect x="135" y="8" width="55" height="55" fill="url(#reflect)"/>' +
+        '<rect x="10" y="70" width="55" height="45" fill="url(#repeat)"/>' +
+        '<rect x="75" y="70" width="115" height="45" fill="url(#bands)"/>',
+    ),
+  ],
+  [
+    "gradients on strokes, with a fallback colour",
+    svg(
+      '<defs><linearGradient id="rope" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="190" y2="0">' +
+        '<stop offset="0" stop-color="#e63946"/><stop offset="1" stop-color="#1d3557"/></linearGradient>' +
+        '<radialGradient id="ring"><stop offset="0.7" stop-color="gold"/><stop offset="1" stop-color="#7f5539"/></radialGradient></defs>' +
+        '<path d="M15 30 C 60 0, 120 60, 185 25" fill="none" stroke="url(#rope)" stroke-width="10" stroke-linecap="round"/>' +
+        '<circle cx="60" cy="85" r="25" fill="none" stroke="url(#ring)" stroke-width="12"/>' +
+        '<rect x="110" y="65" width="70" height="40" fill="url(#missing) #2a9d8f" stroke="url(#rope)" stroke-width="4"/>',
+    ),
+  ],
+  [
+    "clip paths: a shape, box units, even-odd, a clipped group inside another, several shapes",
+    svg(
+      '<defs><clipPath id="window"><rect x="20" y="15" width="70" height="50" rx="10"/></clipPath>' +
+        '<clipPath id="disc" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="0.5"/></clipPath>' +
+        '<clipPath id="ring"><path d="M150 40 m-30 0 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0 Z M150 40 m-15 0 a15 15 0 1 0 30 0 a15 15 0 1 0 -30 0 Z" clip-rule="evenodd"/></clipPath>' +
+        '<clipPath id="half"><rect x="0" y="0" width="55" height="120"/></clipPath>' +
+        '<clipPath id="dots"><circle cx="120" cy="95" r="12"/><circle cx="140" cy="95" r="12"/><circle cx="160" cy="95" r="12"/><use href="#dot"/></clipPath>' +
+        '<circle id="dot" cx="180" cy="95" r="12"/></defs>' +
+        '<g clip-path="url(#window)"><rect x="0" y="0" width="200" height="120" fill="#a8dadc"/>' +
+        '<circle cx="70" cy="60" r="30" fill="#e63946"/></g>' +
+        '<rect x="10" y="75" width="80" height="40" fill="#457b9d" clip-path="url(#disc)"/>' +
+        '<rect x="110" y="5" width="80" height="70" fill="#f4a261" clip-path="url(#ring)"/>' +
+        '<g clip-path="url(#half)"><g clip-path="url(#disc)"><rect x="20" y="70" width="70" height="45" fill="#2a9d8f" opacity="0.6"/></g></g>' +
+        '<rect x="100" y="80" width="100" height="30" fill="#264653" clip-path="url(#dots)"/>',
+    ),
+  ],
+  [
+    "masks: luminance, alpha, a fade drawn with a gradient, box units",
+    svg(
+      '<defs><linearGradient id="g"><stop offset="0" stop-color="white"/><stop offset="1" stop-color="black"/></linearGradient>' +
+        '<mask id="fade" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#g)"/></mask>' +
+        '<mask id="hole" maskUnits="userSpaceOnUse" x="100" y="0" width="100" height="120"><rect x="100" y="0" width="100" height="120" fill="white"/><circle cx="150" cy="40" r="20" fill="black"/><circle cx="150" cy="95" r="15" fill="#808080"/></mask>' +
+        '<mask id="solid" style="mask-type: alpha"><circle cx="50" cy="95" r="18" fill="#00f" fill-opacity="0.5"/><circle cx="70" cy="95" r="18" fill="red"/></mask></defs>' +
+        '<rect x="10" y="10" width="80" height="50" fill="#e63946" mask="url(#fade)"/>' +
+        '<rect x="110" y="10" width="80" height="105" fill="#1d3557" mask="url(#hole)"/>' +
+        '<rect x="20" y="70" width="80" height="45" fill="#2a9d8f" mask="url(#solid)"/>',
+    ),
+  ],
+  [
+    "group opacity fades the group as one picture",
+    svg(
+      '<rect x="0" y="0" width="200" height="120" fill="#fef3c7"/>' +
+        '<g opacity="0.5"><circle cx="60" cy="60" r="40" fill="#e63946"/><circle cx="100" cy="60" r="40" fill="#1d3557"/></g>' +
+        '<rect x="130" y="20" width="50" height="80" fill="#2a9d8f" stroke="#264653" stroke-width="12" opacity="0.5"/>',
+    ),
+  ],
+  [
+    "the miter limit cuts sharp corners as SVG does",
+    svg(
+      '<path d="M20 100 L35 20 L50 100" fill="none" stroke="black" stroke-width="8"/>' +
+        '<path d="M90 100 L105 20 L120 100" fill="none" stroke="black" stroke-width="8" stroke-miterlimit="10"/>' +
+        '<path d="M150 100 L170 50 L190 100" fill="none" stroke="black" stroke-width="10" stroke-miterlimit="1"/>',
+    ),
+  ],
 ];
 
 describe("SVG input", () => {
@@ -289,11 +377,9 @@ describe("SVG input", () => {
   test("rejects what is not a usable SVG", () => {
     expect(() => parseSvg("<html></html>")).toThrow(/no <svg> element/);
     expect(() => parseSvg("<svg></svg>")).toThrow(/has no size/);
-    // Unsupported paints fall back rather than fail.
-    const items = parseSvg(svg('<rect width="10" height="10" fill="url(#gradient)"/>')).items({
-      space: "gray",
-      gray: 0,
-    });
-    expect(items).toHaveLength(1);
+    // A paint that points nowhere paints nothing, as in a browser, and is named.
+    const drawing = parseSvg(svg('<rect width="10" height="10" fill="url(#gradient)"/>'));
+    expect(drawing.items({ space: "gray", gray: 0 })).toHaveLength(0);
+    expect(drawing.dropped).toEqual(["paint url(#gradient), which is not in the drawing"]);
   });
 });

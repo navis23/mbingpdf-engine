@@ -6,8 +6,15 @@ import { FormFields, type PdfFieldOptions } from "./fields.ts";
 import { writeGlyphRun } from "./glyph-run.ts";
 import { type PdfImage, writeImage } from "./image.ts";
 import { PdfDict, PdfName, type PdfObject, type PdfRef, PdfStream, PdfString } from "./objects.ts";
-import { type PageHost, PdfForm, PdfPage, type PdfPageOptions } from "./page.ts";
+import { type FormGroup, type PageHost, PdfForm, PdfPage, type PdfPageOptions } from "./page.ts";
 import { writeObject } from "./serialize.ts";
+import {
+  type PdfGraphicsState,
+  type PdfPattern,
+  type PdfShading,
+  type ShadingOptions,
+  writeShading,
+} from "./shading.ts";
 import { srgbProfile } from "./srgb.ts";
 import { StandardFont } from "./standard-font.ts";
 import { PdfStructElement } from "./structure.ts";
@@ -180,6 +187,9 @@ export class PdfDocument {
   readonly #pagesRef: PdfRef;
   readonly #pages: PdfPage[] = [];
   readonly #forms: PdfForm[] = [];
+  #shadings = 0;
+  #patterns = 0;
+  #masks = 0;
   readonly #fields: FormFields;
   readonly #opacityStates: Map<string, { name: string; ref: PdfRef }> = new Map();
   readonly #fonts: Map<AnyFont, FontBinding & { ref: PdfRef }> = new Map();
@@ -320,10 +330,64 @@ export class PdfDocument {
    * `page.content.form(form)`: a logo, a background pattern. `bbox` is the rectangle it
    * occupies, as `[x1, y1, x2, y2]`. Draw on it through `form.content`.
    */
-  createForm(bbox: Box): PdfForm {
-    const form = new PdfForm(this.#host(), `Fm${this.#forms.length + 1}`, bbox);
+  createForm(bbox: Box, options: { group?: FormGroup } = {}): PdfForm {
+    const form = new PdfForm(this.#host(), `Fm${this.#forms.length + 1}`, bbox, options.group);
     this.#forms.push(form);
     return form;
+  }
+
+  /**
+   * A smooth change of colour along a line or between two circles, written once and painted
+   * with `content.shading()` inside a clip, or used as a colour through `createPattern`.
+   */
+  createShading(options: ShadingOptions): PdfShading {
+    const { ref, space } = writeShading(
+      this.writer,
+      options,
+      (color) => this.#spotColor(color).ref,
+      (device) => this.#defaultColorSpace(device)?.ref,
+    );
+    return { name: `Sh${++this.#shadings}`, ref, space };
+  }
+
+  /**
+   * A shading used as a colour, for `content.fillPattern()` and `content.strokePattern()`.
+   * `matrix` places the shading in the default space of the page or form that uses it,
+   * whatever transformation is in effect where it is used.
+   */
+  createPattern(
+    shading: PdfShading,
+    matrix: readonly [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0],
+  ): PdfPattern {
+    const ref = this.writer.add(
+      new PdfDict({
+        Type: new PdfName("Pattern"),
+        PatternType: 2,
+        Shading: shading.ref,
+        Matrix: [...matrix],
+      }),
+    );
+    return { name: `P${++this.#patterns}`, ref, shading };
+  }
+
+  /**
+   * A soft mask: what is drawn while it is applied shows where `form` is light
+   * (`luminosity`) or solid (`alpha`). The form must be a transparency group; for luminosity
+   * give it a colour space. The mask lies where the form is placed when the state is applied
+   * with `content.graphicsState()`; outside the form's box nothing shows.
+   */
+  createSoftMask(form: PdfForm, mode: "luminosity" | "alpha"): PdfGraphicsState {
+    const ref = this.writer.add(
+      new PdfDict({
+        Type: new PdfName("ExtGState"),
+        SMask: new PdfDict({
+          Type: new PdfName("Mask"),
+          S: new PdfName(mode === "luminosity" ? "Luminosity" : "Alpha"),
+          G: form.ref,
+        }),
+      }),
+    );
+    return { name: `SM${++this.#masks}`, ref };
   }
 
   /**

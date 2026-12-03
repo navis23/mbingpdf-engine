@@ -1,10 +1,10 @@
 {
-  "mbingpdf": 172032,
-  "mbingpdf/core": 50176,
+  "mbingpdf": 182272,
+  "mbingpdf/core": 52224,
   "mbingpdf/font": 33792,
   "mbingpdf/image": 13312,
   "mbingpdf/qr": 4096,
-  "mbingpdf/svg": 135168,
+  "mbingpdf/svg": 145408,
   "mbingpdf/text": 35328,
   "mbingpdf/jsx-runtime": 512,
   "mbingpdf/jsx-dev-runtime": 512,

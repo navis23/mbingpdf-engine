@@ -2,7 +2,7 @@
 import type { Color, PositionedGlyph } from "../core/index.ts";
 import type { TextFont } from "../text/index.ts";
 import { CanvasContext, roundedRectPath } from "./canvas.ts";
-import type { DisplayItem, PathCommand } from "./display.ts";
+import type { DisplayItem, Gradient, PathCommand } from "./display.ts";
 import type { Box } from "./engine.ts";
 import type { ResolvedSide } from "./style.ts";
 
@@ -20,6 +20,23 @@ function sameSide(a: ResolvedSide | undefined, b: ResolvedSide | undefined): boo
   );
 }
 
+function shiftCommands(commands: readonly PathCommand[], dx: number, dy: number): PathCommand[] {
+  return commands.map((command) => {
+    if (command[0] === "Z") return command;
+    if (command[0] === "R") return ["R", command[1] + dx, command[2] + dy, command[3], command[4]];
+    const moved: (string | number)[] = [command[0]];
+    for (let i = 1; i < command.length; i += 2) {
+      moved.push((command[i] as number) + dx, (command[i + 1] as number) + dy);
+    }
+    return moved as unknown as PathCommand;
+  });
+}
+
+const shiftGradient = (gradient: Gradient, dx: number, dy: number): Gradient => {
+  const [a, b, c, d, e, f] = gradient.matrix;
+  return { ...gradient, matrix: [a, b, c, d, e + dx, f + dy] };
+};
+
 /** Moves display items by an offset. */
 export function shiftItems(items: readonly DisplayItem[], dx: number, dy: number): DisplayItem[] {
   if (dx === 0 && dy === 0) return [...items];
@@ -28,17 +45,27 @@ export function shiftItems(items: readonly DisplayItem[], dx: number, dy: number
       case "path":
         return {
           ...item,
-          commands: item.commands.map((command) => {
-            if (command[0] === "Z") return command;
-            if (command[0] === "R")
-              return ["R", command[1] + dx, command[2] + dy, command[3], command[4]];
-            const moved: (string | number)[] = [command[0]];
-            for (let i = 1; i < command.length; i += 2) {
-              moved.push((command[i] as number) + dx, (command[i + 1] as number) + dy);
-            }
-            return moved as unknown as (typeof item.commands)[number];
-          }),
+          commands: shiftCommands(item.commands, dx, dy),
+          ...(item.gradient ? { gradient: shiftGradient(item.gradient, dx, dy) } : {}),
+          ...(item.stroke?.gradient
+            ? { stroke: { ...item.stroke, gradient: shiftGradient(item.stroke.gradient, dx, dy) } }
+            : {}),
         };
+      case "clip":
+        return {
+          ...item,
+          commands: shiftCommands(item.commands, dx, dy),
+          items: shiftItems(item.items, dx, dy),
+        };
+      case "mask": {
+        const [x1, y1, x2, y2] = item.region;
+        return {
+          ...item,
+          region: [x1 + dx, y1 + dy, x2 + dx, y2 + dy],
+          mask: shiftItems(item.mask, dx, dy),
+          items: shiftItems(item.items, dx, dy),
+        };
+      }
       case "shared":
         return {
           ...item,

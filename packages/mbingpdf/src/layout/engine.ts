@@ -186,6 +186,8 @@ export interface LayoutSink {
   tagged?: boolean;
   /** Where the first picture without a description was met, in a tagged document. */
   missingAlt?: string;
+  /** What SVG artwork uses that is not drawn, and where each was first met. */
+  svgDropped?: Map<string, string>;
 }
 
 /** Marks "not started; try again on the next page". */
@@ -1549,7 +1551,12 @@ function expandList(node: LayoutNode<"List">, context: TextContext): LayoutNode 
   return expanded;
 }
 
-function layoutSvg(node: LayoutNode<"Svg">, context: TextContext, area: Area): LayoutResult {
+function layoutSvg(
+  node: LayoutNode<"Svg">,
+  context: TextContext,
+  area: Area,
+  sink: LayoutSink,
+): LayoutResult {
   const props = node.props as SvgProps;
   const decoration = decorationOf(node, context);
   const drawing = parseSvg(props.src);
@@ -1605,6 +1612,12 @@ function layoutSvg(node: LayoutNode<"Svg">, context: TextContext, area: Area): L
         : {}),
     },
   };
+  if (drawing.dropped.length > 0) {
+    sink.svgDropped ??= new Map();
+    const where = sink.path.join(" > ");
+    for (const what of drawing.dropped)
+      if (!sink.svgDropped.has(what)) sink.svgDropped.set(what, where);
+  }
   decorate(box, node, decoration, { top: false, bottom: false });
   return { box };
 }
@@ -1786,7 +1799,7 @@ function layoutNode(
     case "SignatureField":
       return layoutField(node, context, area);
     case "Svg":
-      return layoutSvg(node as LayoutNode<"Svg">, context, area);
+      return layoutSvg(node as LayoutNode<"Svg">, context, area, sink);
     case "Heading":
       return layoutHeading(
         node as LayoutNode<"Heading">,

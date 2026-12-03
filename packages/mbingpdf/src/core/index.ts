@@ -51,8 +51,21 @@ export {
   PdfString,
   str,
 } from "./objects.ts";
-export { type LinkOptions, PdfForm, PdfPage, type PdfPageOptions } from "./page.ts";
+export {
+  type FormGroup,
+  type LinkOptions,
+  PdfForm,
+  PdfPage,
+  type PdfPageOptions,
+} from "./page.ts";
 export { formatNumber, writeObject } from "./serialize.ts";
+export type {
+  PdfGraphicsState,
+  PdfPattern,
+  PdfShading,
+  ShadingOptions,
+  ShadingStop,
+} from "./shading.ts";
 export { srgbProfile } from "./srgb.ts";
 export { StandardFont } from "./standard-font.ts";
 export * as StandardFonts from "./standard-fonts.ts";
