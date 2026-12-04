@@ -90,7 +90,7 @@ Set on any element; inherited by everything inside it.
 
 | Element | Notes |
 | --- | --- |
-| `Text(props, ...content)` | A paragraph of strings, `Span`s and `Link`s. `align`; `fit`: true or `{ min, max }` keeps it on one line and sizes it to the width; `truncate` keeps it on one line at its own size and ends it with "…" where it stops fitting |
+| `Text(props, ...content)` | A paragraph of strings, `Span`s and `Link`s. `align`; `fit`: true or `{ min, max }` keeps it on one line and sizes it to the width; `truncate` keeps it on one line at its own size and ends it with "…" where it stops fitting; both together shrink it to `fit.min` first and cut it short only below that (a name of any length on a bib) |
 | `Span(props, ...content)` | A stretch of text with its own style |
 | `Link({ href }, ...)` / `Link({ to }, ...)` | A link to a web address, or to the element with that `id` |
 | `Heading({ level }, ...)` | Levels 1–6. Sized by level (or by the theme's `h1`–`h6`), kept with what follows, bookmarked. `bookmark: false` to leave it out, or a string for a shorter title |

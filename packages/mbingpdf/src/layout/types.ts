@@ -187,12 +187,14 @@ export interface TextElementProps extends BoxProps {
   /**
    * Keeps the text on one line and sizes it to fill the width of its box, between `min` and
    * `max` points: a name on a certificate, a number on a bib. `true` shrinks from the current
-   * size only when needed. Text that is still too wide at `min` overflows.
+   * size only when needed. Text that is still too wide at `min` overflows, unless `truncate`
+   * is set too: then it is cut short with "…" at `min`.
    */
   fit?: boolean | { readonly min?: number; readonly max?: number };
   /**
    * Keeps the text on one line at its own size and cuts it short with "…" where it would
-   * not fit: a long name in a narrow column.
+   * not fit: a long name in a narrow column. With `fit`, the text first shrinks to `fit.min`
+   * and is cut short only below it.
    */
   truncate?: boolean;
 }

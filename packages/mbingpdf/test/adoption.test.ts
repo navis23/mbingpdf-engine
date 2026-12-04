@@ -139,6 +139,41 @@ describe("one line, cut short", () => {
     expect(text.endsWith("…") || text.endsWith("...")).toBe(true);
   });
 
+  test("fit with truncate shrinks to its smallest size, then cuts short", () => {
+    const drawn = (props: object, text: string) => {
+      const document = Document(
+        { font: inter },
+        Page({ margin: 0 }, Text({ width: 120, ...props }, text)),
+      );
+      const item = items(document).find((entry) => entry.type === "text") as Extract<
+        DisplayItem,
+        { type: "text" }
+      >;
+      const width =
+        (item.glyphs.reduce((sum, glyph) => sum + glyph.xAdvance, 0) * item.size) /
+        inter.unitsPerEm;
+      return { text: item.text, size: item.size, width };
+    };
+    const both = { fit: { min: 8, max: 20 }, truncate: true };
+    // Too long even at 8 points: cut at 8 points, inside the box.
+    const cut = drawn(both, long);
+    expect(cut.size).toBeCloseTo(8, 6);
+    expect(cut.text.endsWith("…")).toBe(true);
+    expect(long.startsWith(cut.text.slice(0, -1))).toBe(true);
+    expect(cut.width).toBeLessThanOrEqual(120 + 1e-6);
+    expect(cut.width).toBeGreaterThan(110);
+    // Fit alone lets the same text run over the box.
+    expect(drawn({ fit: { min: 8, max: 20 } }, long).width).toBeGreaterThan(120);
+    // A name that fits somewhere between the limits is shrunk, never cut.
+    const name = drawn(both, "Bartholomew Wolfe");
+    expect(name.text).toBe("Bartholomew Wolfe");
+    expect(name.size).toBeGreaterThan(8);
+    expect(name.size).toBeLessThan(20);
+    expect(name.width).toBeCloseTo(120, 3);
+    // A short one stays at the largest size.
+    expect(drawn(both, "Ana").size).toBeCloseTo(20, 6);
+  });
+
   test("in a row it gives way instead of pushing its neighbour out", () => {
     const row = (props: object) =>
       Document(

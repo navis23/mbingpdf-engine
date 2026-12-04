@@ -333,19 +333,10 @@ export function paragraphOf(
 }
 
 /**
- * Lays out a text on one line, cut short with an ellipsis if it is wider than `width`.
- * Returns the paragraph and where the line starts for its alignment.
+ * Lays out spans on one line, cut short with an ellipsis if they are wider than `width`: the
+ * longest beginning that fits with its ellipsis.
  */
-function truncateParagraph(
-  node: LayoutNode<"Text">,
-  context: TextContext,
-  width: number,
-): { paragraph: ParagraphLayout; offset: number } | undefined {
-  const own = textContext(node, context);
-  const collected: InlineSpan[] = [];
-  collectSpans(node, own, undefined, collected);
-  const spans = collected.map((span) => ({ ...span, text: span.text.replace(/\s*\n\s*/g, " ") }));
-  if (spans.length === 0) return undefined;
+function cutToWidth(spans: readonly InlineSpan[], width: number): ParagraphLayout {
   const total = spans.reduce((sum, span) => sum + span.text.length, 0);
   /** The first `count` characters, followed by an ellipsis in the style of the last of them. */
   const cut = (count: number): ParagraphLayout => {
@@ -371,18 +362,33 @@ function truncateParagraph(
       {},
     );
   };
-  let paragraph = cut(total);
-  if (paragraph.width > width + 1e-6) {
-    // The longest beginning that fits with its ellipsis.
-    let low = 0;
-    let high = total - 1;
-    while (low < high) {
-      const middle = Math.ceil((low + high) / 2);
-      if (cut(middle).width <= width + 1e-6) low = middle;
-      else high = middle - 1;
-    }
-    paragraph = cut(low);
+  const whole = cut(total);
+  if (whole.width <= width + 1e-6) return whole;
+  let low = 0;
+  let high = total - 1;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (cut(middle).width <= width + 1e-6) low = middle;
+    else high = middle - 1;
   }
+  return cut(low);
+}
+
+/**
+ * Lays out a text on one line, cut short with an ellipsis if it is wider than `width`.
+ * Returns the paragraph and where the line starts for its alignment.
+ */
+function truncateParagraph(
+  node: LayoutNode<"Text">,
+  context: TextContext,
+  width: number,
+): { paragraph: ParagraphLayout; offset: number } | undefined {
+  const own = textContext(node, context);
+  const collected: InlineSpan[] = [];
+  collectSpans(node, own, undefined, collected);
+  const spans = collected.map((span) => ({ ...span, text: span.text.replace(/\s*\n\s*/g, " ") }));
+  if (spans.length === 0) return undefined;
+  const paragraph = cutToWidth(spans, width);
   const slack = Math.max(0, width - paragraph.width);
   const offset = own.textAlign === "center" ? slack / 2 : own.textAlign === "right" ? slack : 0;
   return { paragraph, offset };
@@ -408,17 +414,17 @@ function fitParagraph(
   const min = Math.min(limits.min ?? max / 10, max);
 
   /** The spans with every font size multiplied by `scale`, on one unwrapped line. */
+  const scaled = (scale: number, spacing: boolean): InlineSpan[] =>
+    spans.map((span) => ({
+      text: span.text.replace(/\s*\n\s*/g, " "),
+      style: {
+        ...span.style,
+        size: span.style.size * scale,
+        ...(spacing ? {} : { letterSpacing: 0, wordSpacing: 0 }),
+      },
+    }));
   const at = (scale: number, spacing: boolean): ParagraphLayout =>
-    layoutSpans(
-      spans.map((span) => ({
-        text: span.text.replace(/\s*\n\s*/g, " "),
-        style: {
-          ...span.style,
-          size: span.style.size * scale,
-          ...(spacing ? {} : { letterSpacing: 0, wordSpacing: 0 }),
-        },
-      })),
-    );
+    layoutSpans(scaled(scale, spacing));
   // Glyph widths grow with the size; letter and word spacing are fixed amounts.
   const natural = at(max / base, true);
   let paragraph = natural;
@@ -427,6 +433,10 @@ function fitParagraph(
     const fixed = natural.width - scalable;
     const scale = scalable > 0 ? ((width - fixed) / scalable) * (max / base) : max / base;
     paragraph = at(Math.max(min / base, Math.min(max / base, scale)), true);
+    // Still too wide at the smallest size: with `truncate` too, cut it short there.
+    if (node.props.truncate && paragraph.width > width + 1e-6) {
+      paragraph = cutToWidth(scaled(min / base, true), width);
+    }
   }
   const slack = width - paragraph.width;
   const offset = own.textAlign === "center" ? slack / 2 : own.textAlign === "right" ? slack : 0;

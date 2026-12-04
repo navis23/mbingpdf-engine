@@ -102,6 +102,7 @@ Order within this milestone follows user demand.
 - [x] WebP images decoded without the platform (lossy, lossless, alpha), on every runtime.
 - [x] Both applications make all their documents with the library (the rental app since 2026-11-14).
 - [x] Images stored at the size they are drawn (`maxImageDpi`); a dated changelog and a versioning policy.
+- [x] `fit` and `truncate` together: shrink, then cut short (2026-12-05, from the running-event app's own helper).
 - [ ] Follow-ups by demand: preview zoom; a JPEG encoder for `maxImageDpi` (row 96); `maxLines`; long-table speed; crop marks in the SVG preview; GS1-128, Data Matrix, PDF417; WOFF2 in browsers (needs a Brotli decision, row 79).
 - Reading existing PDFs: merge, split, stamp, fill forms (after 1.0).
 - A constrained HTML subset importer for rich-text fields.
