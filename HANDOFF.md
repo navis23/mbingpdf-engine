@@ -31,7 +31,7 @@ Nothing half-done.
    app may report on 0.2.4's SVG paint); fix what they find. The hub tools load in a fresh session.
 2. If nobody asks for anything: ask the owner which M6 item comes next. Candidates in `docs/05-roadmap.md` M6:
    complex scripts (`@mbingpdf/harfbuzz`), long-term signature validation (B-LT, row 104), the follow-ups list.
-3. To release: `pnpm changeset` per change, `pnpm version`, commit "Version x.y.z", push, wait for CI, then
+3. To release: `pnpm changeset` per change, `pnpm run version` (not `pnpm version`), commit "Version x.y.z", push, wait for CI, then
    `gh workflow run release.yml --ref main -f dry-run=false`. Details in `docs/09-versioning.md`.
 
 ## Waiting on the owner

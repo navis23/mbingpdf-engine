@@ -52,7 +52,7 @@ An entry is written for the person upgrading. It says what is different for them
 
 ## Making a release
 
-1. `pnpm version` applies the pending changesets: it raises the versions, writes the packages' changelogs and regenerates the root `CHANGELOG.md`.
+1. `pnpm run version` applies the pending changesets (plain `pnpm version` is pnpm's own command and does nothing here): it raises the versions, writes the packages' changelogs and regenerates the root `CHANGELOG.md`.
 2. Commit ("Version x.y.z") and push. Wait for CI.
 3. Run the **Release** workflow from the Actions tab with dry-run unticked. It checks, publishes to npm through trusted publishing (versions already on npm are skipped), tags the commit `v<version>` and writes the GitHub Release.
 
