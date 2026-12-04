@@ -172,6 +172,13 @@ describe("one line, cut short", () => {
     expect(name.width).toBeCloseTo(120, 3);
     // A short one stays at the largest size.
     expect(drawn(both, "Ana").size).toBeCloseTo(20, 6);
+    // Capitals and letter spacing are measured too.
+    const spaced = drawn({ ...both, transform: "uppercase", letterSpacing: 1 }, long);
+    expect(spaced.size).toBeCloseTo(8, 6);
+    expect(spaced.text.startsWith("BARTHOLOMEW")).toBe(true);
+    expect(spaced.text.endsWith("…")).toBe(true);
+    expect(spaced.width).toBeLessThanOrEqual(120 + 1e-6);
+    expect(spaced.text.length).toBeLessThan(cut.text.length);
   });
 
   test("in a row it gives way instead of pushing its neighbour out", () => {
